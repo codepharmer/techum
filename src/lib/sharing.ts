@@ -1,4 +1,4 @@
-import { HOMES, HOME_BY_ID, META, PLACE_BY_ID } from '../data/city';
+import { META, PLACE_BY_ID, home, homeIndexOf, homeSourceId } from '../data/city';
 import { type Mode, type NeedSetting, type Pace } from '../data/needs';
 import { useStore } from '../state/store';
 import { privateApi } from './api';
@@ -10,16 +10,17 @@ export type SharedSearch = {
 export function currentSearch(): SharedSearch {
   const s = useStore.getState();
   return { town: META.id, mode: s.mode, pace: s.pace, needs: s.needs[s.mode], counted: s.counted,
-    selection: s.sel?.kind === 'home' ? { kind: 'home', id: HOMES[s.sel.id].sourceId } : s.sel };
+    selection: s.sel?.kind === 'home' ? { kind: 'home', id: homeSourceId(s.sel.id) } : s.sel };
 }
 export function applySharedSearch(shared: SharedSearch) {
   const s = useStore.getState();
-  const home = shared.selection?.kind === 'home' ? HOME_BY_ID.get(shared.selection.id) : undefined;
+  const index = shared.selection?.kind === 'home' ? homeIndexOf(shared.selection.id) : undefined;
+  const found = index === undefined ? undefined : home(index);
   const place = shared.selection?.kind === 'place' ? PLACE_BY_ID.get(shared.selection.id) : undefined;
   s.set({ onboarded: true, mode: shared.mode, pace: shared.pace,
     needs: { ...s.needs, [shared.mode]: shared.needs }, counted: shared.counted,
-    sel: home ? { kind: 'home', id: home.id } : place ? { kind: 'place', id: place.id } : null });
-  if (home) s.flyTo(home.cx, home.cy, 1.5);
+    sel: found ? { kind: 'home', id: found.id } : place ? { kind: 'place', id: place.id } : null });
+  if (found) s.flyTo(found.cx, found.cy, 1.5);
   if (place) s.flyTo(place.x, place.y, 1.5);
 }
 export async function shareSearch() {

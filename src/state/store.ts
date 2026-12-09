@@ -4,7 +4,7 @@ import {
   DEFAULT_NEEDS, NEEDS, type Mode, type NeedId, type NeedSetting, type Pace,
 } from '../data/needs';
 import { placesFor } from '../lib/walk';
-import { HOMES } from '../data/city';
+import { homeSourceId } from '../data/city';
 
 export type Selection = { kind: 'home'; id: number } | { kind: 'place'; id: string } | null;
 export type Overlay = null | 'saved' | 'about' | 'report';
@@ -155,5 +155,6 @@ export const useStore = create<Store>()(
   ),
 );
 
-export const homeKey = (id: number) => `h:${HOMES[id].sourceId}`;
+/** Empty until building IDs have loaded (a moment after the map appears). */
+export const homeKey = (id: number) => { const sourceId = homeSourceId(id); return sourceId ? `h:${sourceId}` : ''; };
 export const placeKey = (id: string) => `p:${id}`;

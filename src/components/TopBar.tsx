@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark, Check as CheckIcon, ChevronDown, Ellipsis, Flag, House, Info, MapPin, RotateCcw, Search, Share2,
 } from 'lucide-react';
-import { HOMES, PLACES, TOWNS } from '../data/city';
+import { PLACES, TOWNS, home, homeAddresses } from '../data/city';
 import { CAT_LABEL, HOTEL_ICON, NEEDS, type NeedId } from '../data/needs';
-import { useDismiss } from '../lib/hooks';
+import { useDismiss, useHomeAttributes } from '../lib/hooks';
 import { useStore } from '../state/store';
 import { CandlesIcon, LogoMark } from './icons';
 import { IconButton, Segmented } from './ui';
@@ -74,6 +74,14 @@ export function ModeSwitch({ size = 'md' }: { size?: 'sm' | 'md' }) {
   );
 }
 
+let lowered: { source: string[]; lower: string[] } | null = null;
+/** Lower-cased addresses, built once per town on the first search. */
+function lowerAddresses() {
+  const source = homeAddresses();
+  if (lowered?.source !== source) lowered = { source, lower: source.map((a) => a.toLowerCase()) };
+  return lowered.lower;
+}
+
 type Result =
   | { kind: 'home'; id: number; title: string; sub: string }
   | { kind: 'place'; id: string; title: string; sub: string; need?: NeedId; stay?: boolean };
@@ -107,6 +115,7 @@ function SearchBar({ mobile }: { mobile: boolean }) {
     return () => document.removeEventListener('keydown', key);
   }, []);
 
+  const attributes = useHomeAttributes();
   const results = useMemo<Result[]>(() => {
     const s = q.trim().toLowerCase();
     if (s.length < 1) return [];
@@ -118,16 +127,16 @@ function SearchBar({ mobile }: { mobile: boolean }) {
       seen.add(p.id);
       out.push({ kind: 'place', id: p.id, title: p.name, sub: `${CAT_LABEL[p.cat]} · ${p.addr}`, need: p.cat === 'hotel' ? undefined : (p.cat as NeedId), stay: p.cat === 'hotel' });
     }
-    for (const h of HOMES) {
-      if (out.length >= 7) break;
-      if (h.addr.toLowerCase().includes(s)) out.push({ kind: 'home', id: h.id, title: h.addr, sub: 'Home' });
+    const addresses = lowerAddresses();
+    for (let i = 0; i < addresses.length && out.length < 7; i++) {
+      if (addresses[i].includes(s)) out.push({ kind: 'home', id: i, title: homeAddresses()[i], sub: 'Home' });
     }
     return out;
-  }, [q]);
+  }, [q, attributes]);
 
   const choose = (r: Result) => {
     if (r.kind === 'home') {
-      const h = HOMES[r.id];
+      const h = home(r.id);
       select({ kind: 'home', id: r.id });
       flyTo(h.cx, h.cy, 2);
     } else {

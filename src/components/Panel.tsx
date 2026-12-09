@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, useMemo } from 'react';
 import { ChevronLeft, ChevronRight, Info, Plus, Search, X } from 'lucide-react';
 import {
   MAX_MINUTES, MIN_MINUTES, NEEDS, NEED_ORDER, PACES, type NeedId, type NeedSetting,
@@ -56,11 +56,13 @@ function PanelMain() {
 export function useCountLabel(id: NeedId) {
   const counted = useStore((s) => s.counted);
   const def = NEEDS[id];
-  const groups = placeGroups(id);
-  const total = groups.length;
-  const on = groups.filter((g) => placeCounts(g[0], counted)).length;
-  const noun = total === 1 ? def.one : def.many;
-  return { on, total, text: on === total ? `${total} ${noun}` : `${on} of ${total} ${noun}` };
+  return useMemo(() => {
+    const groups = placeGroups(id);
+    const total = groups.length;
+    const on = groups.filter((g) => placeCounts(g[0], counted)).length;
+    const noun = total === 1 ? def.one : def.many;
+    return { on, total, text: on === total ? `${total} ${noun}` : `${on} of ${total} ${noun}` };
+  }, [id, counted, def]);
 }
 
 function NeedRow({ n, hint }: { n: NeedSetting; hint: boolean }) {
@@ -164,7 +166,11 @@ function AddNeed() {
   );
 }
 
+const PICK_LIMIT = 60;
+const STAY_LIMIT = 30;
+
 function StaysList() {
+  const [all, setAll] = useState(false);
   const a = useAnalysis();
   const sel = useStore((s) => s.sel);
   const select = useStore((s) => s.select);
@@ -176,7 +182,7 @@ function StaysList() {
     <section className="panel-sec">
       <div className="sec-label">Places to stay</div>
       <ul className="stays">
-        {a.stays.map((s) => {
+        {(all ? a.stays : a.stays.slice(0, STAY_LIMIT)).map((s) => {
           const p = s.place;
           const on = sel?.kind === 'place' && sel.id === p.id;
           const shul = hasShul && Number.isFinite(s.shulMin) ? `${Math.max(1, Math.round(s.shulMin))} min to shul` : p.addr;
@@ -201,6 +207,11 @@ function StaysList() {
           );
         })}
       </ul>
+      {!all && a.stays.length > STAY_LIMIT && (
+        <button type="button" className="link-btn stays-more" onClick={() => setAll(true)}>
+          Show all {a.stays.length.toLocaleString()}
+        </button>
+      )}
     </section>
   );
 }
@@ -254,7 +265,10 @@ function PlacePicker({ need }: { need: NeedId }) {
   const set = useStore((s) => s.set);
   const [q, setQ] = useState('');
   const groups = placeGroups(need);
-  const shown = groups.filter((g) => g[0].name.toLowerCase().includes(q.trim().toLowerCase()));
+  const text = q.trim().toLowerCase();
+  const matches = text ? groups.filter((g) => g[0].name.toLowerCase().includes(text)) : groups;
+  // Long lists (thousands of schools in a borough) show the first rows; search finds the rest.
+  const shown = matches.slice(0, PICK_LIMIT);
   const onCount = groups.filter((g) => placeCounts(g[0], counted)).length;
   const all = onCount === groups.length;
 
@@ -308,6 +322,9 @@ function PlacePicker({ need }: { need: NeedId }) {
           );
         })}
         {shown.length === 0 && <li className="empty-line">No match.</li>}
+        {matches.length > shown.length && (
+          <li className="empty-line">{shown.length} of {matches.length.toLocaleString()} shown. Search to find others.</li>
+        )}
       </ul>
       <button type="button" className="btn btn-primary picker-done" onClick={back}>Done</button>
     </div>

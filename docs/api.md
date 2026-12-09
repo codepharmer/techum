@@ -11,6 +11,7 @@ The frontend calls the same origin, so it does not require permissive CORS.
 | GET | `/api/towns/{id}/search?q=...` | Up to ten place/building matches |
 | POST | `/api/towns/{id}/analysis` | Nearest counted places for every origin |
 | GET | `/api/towns/{id}/route` | Road-following route between stable origin keys |
+| GET | `/api/towns/{id}/routes` | Up to 20 routes from one origin, from one search |
 | POST | `/api/sessions` | Create an anonymous private session |
 | GET, PUT | `/api/state/{id}` | Private town preferences and saved locations |
 | POST | `/api/shares` | Store an immutable public snapshot |
@@ -35,6 +36,13 @@ are limited to 2 MB. Other writes remain limited to 160 KB.
 Route query parameters: `source=h:BUILDING_ID`, `target=p:PLACE_ID`, and
 `version=DATASET_VERSION`. Response: `meters`, `points` (projected metre pairs),
 and `accessMeters` (estimated off-road access included in total distance).
+`/routes` takes `targets` as comma-separated keys and returns `{"routes": [...]}`
+in the same order, with `null` where no connected route exists.
+
+The browser reads default results from static files listed in the manifest's
+`walks` field instead of calling `/analysis`. Each `.walk-*.bin` file holds a
+16-byte header (magic, origin count, place count, index width), uint16 metres
+(65535 = unreachable), then the nearest place index per origin.
 
 Saved state contains `version`, `saved` (up to 100 stable origin keys), and
 `search`. Start at version zero, then use the returned version on the next

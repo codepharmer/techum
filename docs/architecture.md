@@ -17,14 +17,22 @@ an offline Overture importer. Source files are kept under 1,000 lines by CI.
    crossing alone cannot connect a bridge to a road underneath. Building and
    place access is estimated by projecting onto a nearby permitted road edge.
    The edge is split at that point. Access beyond 100 metres is unreachable.
-4. Versioned map, graph and compact search JSON are written alongside a town manifest.
-   S3/CloudFront serves map geometry; Lambda caches graphs from S3. The browser
-   never downloads all-pairs distance matrices.
-5. `/analysis` performs one multi-source Dijkstra search per counted place set.
-   It returns nearest-place indices and distances for every mapped origin.
-   Moving sliders only compares those distances locally. Changing counted
-   places recomputes the server result. Large towns request one group at a time
-   to stay within Lambda response limits. `/route` returns full road geometry.
+4. Versioned graph and search files are written alongside a town manifest.
+   `pack_town.py` then writes what the browser loads: a binary map (homes and
+   streets as int16 decimetre steps), a places file, building IDs and addresses,
+   and precomputed walks for each category's default and full place lists.
+   S3/CloudFront serves them; Lambda caches graphs from S3. The browser never
+   downloads all-pairs distance matrices.
+5. A Web Worker downloads, decodes and triangulates the map, then WebGL 2 draws
+   every building and street. Each home's colour is one byte in a texture, so a
+   slider step uploads one byte per home and panning only changes two numbers.
+   Pins, street names and routes stay in a light SVG layer capped near 250 pins.
+   Addresses load after the map appears.
+6. Default lists use the precomputed walks. Edited lists call `/analysis`: one
+   multi-source Dijkstra search per counted place set, returning nearest-place
+   indices and distances for every origin. Large towns send one group per
+   request, in parallel. The map keeps showing the last result while a change
+   loads. `/routes` returns every walk line for a tapped home from one search.
 
 ## Persistence
 
@@ -69,10 +77,12 @@ automatic monthly promise.
 
 | Area | Entry points |
 |---|---|
-| Initial load, town changes | `src/components/Bootstrap.tsx`, `src/data/city.ts` |
+| Initial load, town changes | `src/components/Bootstrap.tsx`, `src/data/city.ts`, `src/workers/mapWorker.ts` |
+| Map drawing | `src/lib/mapGl.ts` (WebGL), `src/components/MapLayers.tsx` (pins, names) |
 | Map, search, details | `src/components/MapView.tsx`, `TopBar.tsx`, `DetailCard.tsx` |
 | Distance comparisons | `src/lib/analysis.tsx`, `walk.ts` |
 | State and sharing | `src/state/store.ts`, `src/lib/sync.ts`, `sharing.ts` |
 | API, validation | `backend/app.py`, `models.py` |
 | Graph and storage | `backend/routing.py`, `datasets.py`, `storage.py` |
+| Browser files | `scripts/pack_town.py` |
 | Infrastructure | `infra/stack.yaml`, `scripts/deploy.py` |

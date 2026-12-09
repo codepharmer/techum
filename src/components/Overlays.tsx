@@ -7,7 +7,7 @@ import { minutes, nearestFrom } from '../lib/walk';
 import { useStore } from '../state/store';
 import { LogoMark } from './icons';
 import { IconButton } from './ui';
-import { HOME_BY_ID, META } from '../data/city';
+import { META, homeIndexOf } from '../data/city';
 import { privateApi } from '../lib/api';
 
 export function Overlays() {
@@ -89,7 +89,7 @@ function Saved() {
     return mins.filter((m) => m === b).length === 1 ? b : null;
   };
   const show = (s: Spot) => {
-    select(s.key.startsWith('h:') ? { kind: 'home', id: HOME_BY_ID.get(s.key.slice(2))!.id } : { kind: 'place', id: s.key.slice(2) });
+    select(s.key.startsWith('h:') ? { kind: 'home', id: homeIndexOf(s.key.slice(2))! } : { kind: 'place', id: s.key.slice(2) });
     flyTo(s.x, s.y, 2);
     close();
   };

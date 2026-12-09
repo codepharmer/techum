@@ -51,23 +51,43 @@ def wait_for_stack(client, name):
         time.sleep(15)
 
 
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def published(s3, bucket, key, body):
+    """Versioned dataset files never change, so skip uploads that are already there."""
+    try:
+        return s3.head_object(Bucket=bucket, Key=key).get("Metadata", {}).get("sha256") == digest(body)
+    except ClientError:
+        return False
+
+
 def publish(s3, bucket):
     compiled = ROOT / "data" / "compiled"
     manifest = json.loads((compiled / "towns.json").read_text(encoding="utf-8"))
     # Upload only the current manifest's datasets, not unused intermediate imports.
     for town in manifest:
-        city = town["dataUrl"].rsplit("/", 1)[1]
-        files = [city, town["graphFile"].removesuffix(".gz")]
+        if not town.get("mapUrl"):
+            raise SystemExit(f"{town['id']} is not packed. Run: python -m scripts.pack_town --town {town['id']}")
+        api_files = [town["graphFile"].removesuffix(".gz")]
         if town.get("searchFile"):
-            files.append(town["searchFile"].removesuffix(".gz"))
+            api_files.append(town["searchFile"].removesuffix(".gz"))
+        # The browser's files: binary map, places, addresses and precomputed walks.
+        files = api_files + [town[key].rsplit("/", 1)[1] for key in ("mapUrl", "placesUrl", "homesUrl")]
+        files += [name for kinds in town.get("walks", {}).values() for name in kinds.values()]
         for name in files:
+            key = "data/" + name
             zipped = (compiled / (name + ".gz")).read_bytes()
-            s3.put_object(Bucket=bucket, Key="data/" + name, Body=zipped,
-                          ContentType="application/json", ContentEncoding="gzip",
-                          CacheControl="public,max-age=31536000,immutable")
-            # The API reads the explicit .gz object. Its encoding is intentionally raw.
-            s3.put_object(Bucket=bucket, Key="data/" + name + ".gz", Body=zipped,
-                          ContentType="application/gzip", CacheControl="public,max-age=31536000,immutable")
+            if published(s3, bucket, key, zipped):
+                continue
+            kind = "application/octet-stream" if name.endswith(".bin") else "application/json"
+            if name in api_files:
+                # The API reads the explicit .gz object. Its encoding is intentionally raw.
+                s3.put_object(Bucket=bucket, Key=key + ".gz", Body=zipped,
+                              ContentType="application/gzip", CacheControl="public,max-age=31536000,immutable")
+            s3.put_object(Bucket=bucket, Key=key, Body=zipped, ContentType=kind, ContentEncoding="gzip",
+                          CacheControl="public,max-age=31536000,immutable", Metadata={"sha256": digest(zipped)})
     for path in sorted((ROOT / "dist").rglob("*"), key=lambda p: p.suffix == ".html"):
         if not path.is_file():
             continue

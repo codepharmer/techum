@@ -6,5 +6,8 @@ export default defineConfig({
   server: { port: 5291, strictPort: true, proxy: {
     '/api': 'http://127.0.0.1:8000', '/data': 'http://127.0.0.1:8000',
   } },
-  preview: { port: 5292, strictPort: true },
+  // Preview proxies too, so a production build can be measured locally against the API.
+  preview: { port: 5292, strictPort: true, proxy: {
+    '/api': 'http://127.0.0.1:8000', '/data': 'http://127.0.0.1:8000',
+  } },
 });

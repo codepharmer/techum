@@ -386,3 +386,5 @@
   .onb-title { font-size: 26px; }
   .toast { bottom: 124px; }
 }
+.stays-more { align-self: center; }
+.picker > * { flex-shrink: 0; }
