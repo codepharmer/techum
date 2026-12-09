@@ -15,8 +15,11 @@ test('real town, street walks, saved comparison, share restoration and town swit
   const home = await page.evaluate(async () => {
     const towns = await fetch('/api/towns').then((r) => r.json());
     const meta = towns.find((t: { id: string }) => t.id === 'teaneck-nj');
-    const data = await fetch(meta.dataUrl).then((r) => r.json());
-    return data.homes.find((h: { addr: string }) => /^\d/.test(h.addr)).addr;
+    // homes.bin: 16-byte header, 16-byte IDs, then newline-separated addresses.
+    const buffer = await fetch(meta.homesUrl).then((r) => r.arrayBuffer());
+    const [, , idBytes, textBytes] = new Uint32Array(buffer, 0, 4);
+    const text = new TextDecoder().decode(new Uint8Array(buffer, 16 + idBytes, textBytes));
+    return text.split('\n').find((addr) => /^\d/.test(addr))!;
   });
   await page.getByRole('combobox').fill(home);
   await page.getByRole('option').filter({ hasText: home }).first().click();

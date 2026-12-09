@@ -12,28 +12,37 @@ class WalkingGraph:
             self.adjacency[b].append((a, weight, index, True))
 
     def route(self, source_key, target_key):
+        return self.routes(source_key, [target_key])[0]
+
+    def routes(self, source_key, target_keys):
+        """Walks from one origin to several destinations with a single shortest-path search."""
         source = self.data["origins"].get(source_key)
-        target = self.data["origins"].get(target_key)
-        if source is None or target is None:
+        targets = [self.data["origins"].get(key) for key in target_keys]
+        if source is None or any(t is None for t in targets):
             raise KeyError("Unknown building or place")
-        start, finish = source["node"], target["node"]
-        if start < 0 or finish < 0:
-            return None
-        if source_key == target_key:
-            return {"meters": 0, "points": [source["point"]], "accessMeters": 0}
+        start = source["node"]
+        waiting = {t["node"] for t in targets if t["node"] >= 0 and start >= 0}
         queue, distance, previous = [(0, start)], {start: 0}, {}
-        while queue:
+        while queue and waiting and start >= 0:
             current, node = heapq.heappop(queue)
             if current != distance.get(node):
                 continue
-            if node == finish:
-                break
+            waiting.discard(node)
             for other, weight, edge, reverse in self.adjacency[node]:
                 candidate = current + weight
                 if candidate < distance.get(other, math.inf):
                     distance[other] = candidate
                     previous[other] = (node, edge, reverse)
                     heapq.heappush(queue, (candidate, other))
+        return [self._path(source_key, key, source, target, distance, previous)
+                for key, target in zip(target_keys, targets)]
+
+    def _path(self, source_key, target_key, source, target, distance, previous):
+        start, finish = source["node"], target["node"]
+        if start < 0 or finish < 0:
+            return None
+        if source_key == target_key:
+            return {"meters": 0, "points": [source["point"]], "accessMeters": 0}
         if finish not in distance:
             return None
         path, node = [], finish

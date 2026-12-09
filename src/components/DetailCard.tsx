@@ -1,5 +1,6 @@
 import { Bookmark, BookmarkCheck, Check as CheckIcon, Globe, Phone, Share2, X } from 'lucide-react';
-import { HOMES, PLACE_BY_ID, insideEruv, type Door, type Place } from '../data/city';
+import { useHomeAttributes } from '../lib/hooks';
+import { home, PLACE_BY_ID, insideEruv, type Door, type Place } from '../data/city';
 import { CAT_LABEL, HOTEL_ICON, NEEDS, type NeedId } from '../data/needs';
 import { useAnalysis } from '../lib/analysis';
 import { minutes, nearestFrom, placeCounts } from '../lib/walk';
@@ -50,7 +51,8 @@ function SaveButton({ saveKey }: { saveKey: string }) {
       type="button"
       className={`btn ${saved ? 'btn-saved' : 'btn-primary'}`}
       title={saved ? 'Remove from saved' : 'Save to compare later'}
-      onClick={() => toggleSaved(saveKey)}
+      disabled={!saveKey}
+      onClick={() => saveKey && toggleSaved(saveKey)}
     >
       {saved ? <BookmarkCheck size={16} /> : <Bookmark size={16} />}
       {saved ? 'Saved' : 'Save'}
@@ -127,7 +129,8 @@ function WalkList({ door, inEruv }: { door: Door; inEruv: boolean | null }) {
 }
 
 function HomeCard({ id }: { id: number }) {
-  const h = HOMES[id];
+  useHomeAttributes();
+  const h = home(id);
   const { missed, any } = useMissSummary(h.door, h.inEruv);
   return (
     <div className="card" role="dialog" aria-label={`${h.addr} walk times`}>

@@ -1,6 +1,6 @@
 /** Serialize background saves; a version conflict never silently overwrites another tab. */
 import { useEffect } from 'react';
-import { HOME_BY_ID, META, PLACE_BY_ID } from '../data/city';
+import { META, PLACE_BY_ID, homeAttributesReady, homeIndexOf } from '../data/city';
 import { useStore } from '../state/store';
 import { privateApi } from './api';
 import { applySharedSearch, currentSearch, type SharedSearch } from './sharing';
@@ -41,14 +41,15 @@ export function useServerSync() {
       clearTimeout(timer);
       timer = setTimeout(flush, 800);
     });
-    privateApi<RemoteState>(path).then((remote) => {
+    // Saved homes are checked by stable ID, so wait for the address file as well.
+    Promise.all([privateApi<RemoteState>(path), homeAttributesReady()]).then(([remote]) => {
       if (stopped) return;
       version = remote.version;
       const s = useStore.getState();
       // Restore server preferences on a fresh visit; an opened share or local edits win.
       if (!s.onboarded && !dirty && remote.search) applySharedSearch(remote.search);
       const saved = [...new Set([...remote.saved, ...s.saved])].filter((key) =>
-        key.startsWith('h:') ? HOME_BY_ID.has(key.slice(2)) : PLACE_BY_ID.has(key.slice(2)));
+        key.startsWith('h:') ? homeIndexOf(key.slice(2)) !== undefined : PLACE_BY_ID.has(key.slice(2)));
       s.set({ saved, syncError: null });
       ready = true; dirty = true;
       timer = setTimeout(flush, 800);

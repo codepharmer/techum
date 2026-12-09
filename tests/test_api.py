@@ -120,3 +120,14 @@ def test_search_uses_compact_index(client, monkeypatch):
     })
     result = client.get("/api/towns/test-town/search", params={"q": "Eastern Parkway"})
     assert [(r["kind"], r["id"]) for r in result.json()] == [("place", "place"), ("home", "home")]
+
+
+def test_batch_routes_match_single_routes(client):
+    params = {"source": "h:a", "targets": "p:b,p:b", "version": "0123456789ab"}
+    result = client.get("/api/towns/test-town/routes", params=params)
+    assert result.status_code == 200
+    single = client.get("/api/towns/test-town/route", params={"source": "h:a", "target": "p:b", "version": "0123456789ab"})
+    assert [r["meters"] for r in result.json()["routes"]] == [single.json()["meters"]] * 2
+    assert client.get("/api/towns/test-town/routes", params={**params, "targets": "p:nope"}).status_code == 404
+    assert client.get("/api/towns/test-town/routes", params={**params, "version": "stale"}).status_code == 409
+    assert client.get("/api/towns/test-town/routes", params={**params, "targets": ""}).status_code == 422

@@ -14,6 +14,8 @@ compare saved locations, or find nearby places to stay.
 - Real Overture buildings, addresses, places and pedestrian street connections.
 - Imported coverage for Brooklyn, Teaneck, Lakewood, Monsey and Passaic.
 - Server-calculated nearest places and road-following routes; instant sliders.
+- WebGL map from compact binary files: Brooklyn's 255,000 buildings pan, zoom
+  and recolour at full frame rate.
 - Address/place search, configurable walking paces, and editable place lists.
 - Private anonymous server saves, local offline fallback, saved comparisons,
   expiring share links, and persisted place reports.
@@ -34,7 +36,7 @@ python -m venv .venv
 # Or: source .venv/bin/activate (macOS/Linux)
 pip install -r requirements-dev.txt
 npm ci
-python -m scripts.import_overture --town teaneck-nj
+python -m scripts.import_overture --town teaneck-nj  # imports and packs
 python -m uvicorn backend.app:app --port 8000
 ```
 

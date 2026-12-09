@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { getAttributesVersion, subscribeAttributes } from '../data/city';
 
 export function useMediaQuery(query: string) {
   const [match, setMatch] = useState(() => window.matchMedia(query).matches);
@@ -32,3 +33,6 @@ export function useDismiss(ref: React.RefObject<HTMLElement | null>, open: boole
     };
   }, [open, close, ref]);
 }
+
+/** Re-render once building addresses and IDs have loaded. */
+export const useHomeAttributes = () => useSyncExternalStore(subscribeAttributes, getAttributesVersion);

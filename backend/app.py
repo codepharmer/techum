@@ -115,6 +115,22 @@ def route(town_id: str, source: str = Query(max_length=100), target: str = Query
     return result
 
 
+@app.get("/api/towns/{town_id}/routes")
+def routes(town_id: str, source: str = Query(max_length=100), targets: str = Query(max_length=2100),
+           version: str = Query(max_length=12)):
+    """All walk lines for one tapped home in one call, so they come from one warm copy of the graph."""
+    meta = require_town(town_id)
+    if meta["version"] != version:
+        raise HTTPException(409, "Town data changed. Reload the map.")
+    keys = [key for key in targets.split(",") if key]
+    if not 1 <= len(keys) <= 20:
+        raise HTTPException(422, "Choose between one and twenty destinations")
+    try:
+        return {"routes": datasets.graph(meta["graphFile"]).routes(source, keys)}
+    except KeyError:
+        raise HTTPException(404, "Location not found")
+
+
 @app.get("/api/towns/{town_id}/search")
 def search(town_id: str, q: str = Query(min_length=2, max_length=120)):
     data = datasets.get_search_data(require_town(town_id))

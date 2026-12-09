@@ -11,7 +11,7 @@ Use Python 3.11+ and Node 22+. Create `.venv`, activate it, install
 `.venv\Scripts\Activate.ps1`; on Unix use `source .venv/bin/activate`.
 
 ```sh
-python -m scripts.import_overture --town all
+python -m scripts.import_overture --town all   # also packs the browser files
 python -m uvicorn backend.app:app --port 8000
 # In a second terminal:
 npm run dev
@@ -24,7 +24,9 @@ public cloud data and needs network access, disk space and time.
 
 ## AWS release
 
-Log in with your own AWS SDK/CLI credentials. Build and import first, then:
+Log in with your own AWS SDK/CLI credentials. Build and import first. Imports
+made before packing existed need `python -m scripts.pack_town --town all`; the
+deploy stops if a town is not packed. Then:
 
 ```sh
 npm run build
@@ -43,7 +45,8 @@ the DNS alias. These values are configuration, not credentials. The default
 CloudFront hostname also works without a domain.
 
 `--publish-only` uploads already-built assets and datasets without changing
-infrastructure. Map filenames include a content version. Hashed JS/CSS and map
+infrastructure. Dataset files already in S3 with the same checksum are skipped.
+For a local production check, `npx vite preview` proxies to the API like `dev`. Map filenames include a content version. Hashed JS/CSS and map
 files are immutable; HTML and the manifest revalidate. Existing files are
 retained for active tabs. The manifest is published after its dependencies.
 Dataset version mismatches return 409 and require a page reload.

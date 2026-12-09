@@ -12,6 +12,7 @@ from shapely.strtree import STRtree
 
 from scripts.build_graph import make_graph
 from scripts.geo import Projection, address_of, category, counted_by_default, name_of, svg_path
+from scripts.pack_town import pack_town
 
 
 def write_json(path, value):
@@ -119,6 +120,8 @@ def compile_town(town, release, rows, output):
         "homes": [{"sourceId": h["sourceId"], "addr": h["addr"]} for h in homes],
         "places": [{"id": p["id"], "name": p["name"], "addr": p["addr"]} for p in places],
     })
+    # The browser loads these compact files: binary map, places, addresses and precomputed walks.
+    meta.update(pack_town(output, meta, city, graph))
     manifest_path = output / "towns.json"
     manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else []
     manifest = [t for t in manifest if t["id"] != town["id"]] + [meta]
