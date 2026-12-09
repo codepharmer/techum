@@ -88,6 +88,10 @@ def publish(s3, bucket):
                               ContentType="application/gzip", CacheControl="public,max-age=31536000,immutable")
             s3.put_object(Bucket=bucket, Key=key, Body=zipped, ContentType=kind, ContentEncoding="gzip",
                           CacheControl="public,max-age=31536000,immutable", Metadata={"sha256": digest(zipped)})
+    # The manifest goes before the new page: old pages ignore its new fields, while a new page
+    # needs them, so no visitor ever gets the new page with the old manifest.
+    s3.put_object(Bucket=bucket, Key="data/towns.json", Body=(compiled / "towns.json").read_bytes(),
+                  ContentType="application/json", CacheControl="no-cache,max-age=0,must-revalidate")
     for path in sorted((ROOT / "dist").rglob("*"), key=lambda p: p.suffix == ".html"):
         if not path.is_file():
             continue
@@ -97,8 +101,6 @@ def publish(s3, bucket):
             content_type = "application/javascript"
         cache = "public,max-age=31536000,immutable" if key.startswith("assets/") else "no-cache,max-age=0,must-revalidate"
         s3.put_object(Bucket=bucket, Key=key, Body=path.read_bytes(), ContentType=content_type, CacheControl=cache)
-    s3.put_object(Bucket=bucket, Key="data/towns.json", Body=(compiled / "towns.json").read_bytes(),
-                  ContentType="application/json", CacheControl="no-cache,max-age=0,must-revalidate")
 
 
 def main():
