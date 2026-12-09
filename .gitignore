@@ -8,7 +8,7 @@ __pycache__/
 .env
 .env.*
 !.env.example
-data/
+/data/
 .deploy/
 test-results/
 playwright-report/

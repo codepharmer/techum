@@ -202,7 +202,6 @@ Resources:
             Compress: true
             CachePolicyId: !Ref ApiCache
             OriginRequestPolicyId: !Ref ApiOriginPolicy
-            ResponseHeadersPolicyId: !Ref SecurityHeaders
   BucketPolicy:
     Type: AWS::S3::BucketPolicy
     Properties:
