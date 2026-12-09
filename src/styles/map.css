@@ -1,0 +1,97 @@
+.map { position: absolute; inset: 0; overflow: hidden; background: #efebe2; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; }
+.map:focus-visible { box-shadow: inset 0 0 0 2px var(--gold); }
+.map-svg { display: block; width: 100%; height: 100%; pointer-events: none; }
+
+.land { fill: #efebe2; }
+.real-road { fill: none; stroke: #fffdf8; stroke-width: 10; stroke-linecap: round; stroke-linejoin: round; }
+.real-road.restricted { stroke: #ddd7ca; stroke-width: 13; }
+.real-rail { fill: none; stroke: #a39e91; stroke-width: 4; stroke-dasharray: 8 5; }
+.route-error { position: absolute; left: 14px; top: 14px; max-width: 350px; padding: 10px; background: var(--surface); color: var(--bad); border-radius: 8px; }
+.road-casing rect { fill: none; stroke: #dcd5c5; stroke-width: 1.3px; vector-effect: non-scaling-stroke; }
+.road rect { fill: #fff; }
+.road rect.road-main { fill: #fffdf8; }
+.rail-bed { fill: #e3ded3; }
+.rail-ties { stroke: #b8b2a6; stroke-width: 7px; stroke-dasharray: 1.5 6; vector-effect: non-scaling-stroke; }
+.rail-line { stroke: #8e897f; stroke-width: 1.6px; vector-effect: non-scaling-stroke; }
+.crossing rect { fill: #fff; }
+.crossing path { fill: none; stroke: #9c968a; stroke-width: 1.4px; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.parks rect { fill: #dce6ce; stroke: #c9d8b7; stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.park-path { fill: none; stroke: #eef3e6; stroke-width: 4px; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.pond { fill: #cfe0e6; }
+
+/* Homes, colored by how they fit your list */
+.homes { transition: opacity 0.15s; }
+.b { stroke-width: 0.6px; vector-effect: non-scaling-stroke; }
+.b-none { fill: #e2ddd2; stroke: #d2ccbe; }
+.b-near { fill: #f3d08a; stroke: #e0b765; }
+.b-fit { fill: #cf800f; stroke: #ae6905; }
+.mode-stay .b-fit { fill: #e8b96c; stroke: #d29d45; }
+.mode-stay .b-near { fill: #f7e3b8; stroke: #ead09a; }
+.map-focus .homes, .map-routes .homes { opacity: 0.6; }
+
+.eruv { fill: rgba(44, 122, 118, 0.045); stroke: var(--eruv); stroke-width: 2px; stroke-dasharray: 7 5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+
+.home-hover { fill: none; stroke: var(--ink); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.home-sel { fill: none; stroke: var(--ink); stroke-width: 2.5px; vector-effect: non-scaling-stroke; }
+.home-marker path { fill: var(--ink); stroke: #fff; stroke-width: 2px; }
+.home-marker svg { color: var(--gold-bright); }
+
+.route { fill: none; stroke: var(--ink); stroke-opacity: 0.55; stroke-width: 2.5px; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; transition: stroke-opacity 0.12s; }
+.route-bad { stroke: var(--bad); stroke-dasharray: 5 4; }
+.route-on { stroke: var(--gold); stroke-opacity: 1; stroke-width: 4.5px; }
+.route-bad.route-on { stroke: var(--bad); }
+.route-off { stroke-opacity: 0.14; }
+
+.labels text { font-family: var(--font-ui); paint-order: stroke; stroke-linejoin: round; pointer-events: none; }
+.street-label { fill: #8a8577; font-weight: 550; stroke: #fff; }
+.street-label.main { fill: #5c584e; font-weight: 700; }
+.rail-label { fill: #8d887d; font-style: italic; stroke: #e3ded3; }
+.park-label { fill: #5a7341; font-weight: 650; stroke: #dce6ce; }
+.eruv-label { fill: var(--eruv); font-weight: 700; stroke: #efebe2; }
+
+/* Pins keep a fixed screen size: each group is scaled by 1/zoom */
+.pin { transition: opacity 0.12s; }
+.pin-bg { fill: #fff; stroke: var(--ink); stroke-width: 1.5px; }
+.pin-icon { color: var(--ink); }
+.pin.target .pin-bg { stroke-width: 2.2px; }
+.pin.hl { filter: drop-shadow(0 2px 3px rgba(30, 37, 51, 0.28)); }
+.pin.hl .pin-bg { fill: var(--ink); stroke: #fff; stroke-width: 2px; }
+.pin.hl .pin-icon { color: var(--gold-bright); }
+.pin.dim { opacity: 0.32; }
+.pin.ghost .pin-bg { fill: #faf8f3; stroke: #8b8f99; stroke-dasharray: 3 2.5; }
+.pin.ghost .pin-icon { color: #8b8f99; }
+.pin-dot { fill: var(--ink); stroke: #fff; stroke-width: 1.5px; }
+.pin-park .pin-dot { fill: #5a7341; }
+.pin-label { font-family: var(--font-ui); font-size: 12px; font-weight: 650; fill: var(--ink); paint-order: stroke; stroke: #fff; stroke-width: 3.5px; stroke-linejoin: round; }
+.pin-hotel .pin-bg { fill: #fff; stroke: #a9a598; stroke-width: 1.5px; }
+.pin-hotel.stay-fit .pin-bg { fill: var(--fit); stroke: #fff; stroke-width: 2px; }
+.pin-hotel.stay-fit .pin-icon { color: #fff; }
+.pin-hotel.stay-near .pin-bg { fill: var(--near); stroke: #fff; stroke-width: 2px; }
+.pin-hotel.hl .pin-bg { fill: var(--ink); stroke: #fff; }
+.pin-hotel.hl .pin-icon { color: var(--gold-bright); }
+.pin-hotel { filter: drop-shadow(0 1px 2px rgba(30, 37, 51, 0.25)); }
+
+.map-controls {
+  position: absolute; right: 14px; bottom: 18px; z-index: 6;
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--sh-1);
+}
+.ctl { width: 38px; height: 38px; display: grid; place-items: center; color: var(--ink-2); }
+.ctl + .ctl { border-top: 1px solid var(--line); }
+.ctl:hover { background: var(--surface-2); color: var(--ink); }
+.attribution { position: absolute; left: 10px; bottom: 8px; padding: 2px 8px; border-radius: 6px; background: rgba(247, 244, 236, 0.88); color: var(--muted); font-size: 11px; font-weight: 550; cursor: help; }
+
+.is-mobile .map-controls { bottom: calc(var(--peek, 96px) + 14px); right: 10px; }
+.is-mobile .attribution { top: 10px; bottom: auto; }
+
+.map-tip {
+  position: absolute; z-index: 7; pointer-events: none; transform: translate(14px, 16px);
+  display: flex; flex-direction: column; gap: 2px; padding: 7px 10px;
+  background: var(--ink); color: #fff; border-radius: 10px; box-shadow: var(--sh-2);
+  font-size: 12.5px; white-space: nowrap;
+}
+.map-tip.flip { transform: translate(calc(-100% - 14px), 16px); }
+.map-tip-addr { font-weight: 700; }
+.map-tip-status { display: inline-flex; align-items: center; gap: 6px; color: rgba(255, 255, 255, 0.78); font-weight: 550; }
+.map-tip .swatch { width: 9px; height: 9px; border-radius: 2px; }
+.swatch-none { background: #b9b3a6; }

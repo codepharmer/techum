@@ -1,0 +1,5 @@
+-r requirements.txt
+httpx==0.29.0
+pytest==9.2.0
+overturemaps==2.1.1
+shapely==2.2.0
