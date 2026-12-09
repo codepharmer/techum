@@ -5,11 +5,11 @@ import {
 } from '../data/city';
 import { api } from '../lib/api';
 import { loadGeometry, loadHomeAttributes } from '../lib/mapData';
-import { clearWalkCache } from '../lib/walk';
+import { clearWalkCache, prefetchWalks } from '../lib/walk';
 import { applySharedSearch, type SharedSearch } from '../lib/sharing';
 import { useStore } from '../state/store';
 import { Loading } from './Loading';
-import { NEED_ORDER } from '../data/needs';
+import { NEEDS, NEED_ORDER } from '../data/needs';
 
 const categoryOverrides = new Set(NEED_ORDER.filter((id) => id !== 'eruv').map((id) => `cat:${id}`));
 
@@ -45,23 +45,27 @@ export function Bootstrap() {
       if (!chosen) throw new Error('The shared neighborhood is no longer available.');
       if (chosen.name !== town) { useStore.getState().setTown(chosen.name); return; }
       if (!chosen.mapUrl) throw new Error('This neighborhood is being updated. Please try again in a few minutes.');
-      // The map draws as soon as geometry and places arrive; addresses follow in the background.
-      const attributes = loadHomeAttributes(chosen.homesUrl, signal);
-      attributes.catch(() => {});
+      // Map, places and the default walks download together; addresses wait until the map is up
+      // so they never slow it down on a phone connection.
+      const current = useStore.getState();
+      const listed = current.needs[current.mode].map((n) => n.id).filter((id) => !NEEDS[id].area);
+      prefetchWalks(chosen, listed, current.counted, signal);
       const [file, geometry] = await Promise.all([
         api<PlacesFile>(chosen.placesUrl, { signal }),
         loadGeometry(chosen.mapUrl, signal),
       ]);
       if (signal.aborted) return;
+      const attributes = loadHomeAttributes(chosen.homesUrl, signal);
+      attributes.catch(() => {});
       loadCity(file, geometry); clearWalkCache();
       const state = useStore.getState();
       state.set({ sel: null,
         counted: Object.fromEntries(Object.entries(state.counted).filter(([id]) => PLACE_BY_ID.has(id) || categoryOverrides.has(id))),
         saved: state.saved.filter((key) => !key.startsWith('p:') || PLACE_BY_ID.has(key.slice(2))),
       });
-      const finish = attributes.then(({ ids, addr }) => {
+      const finish = attributes.then(({ ids, text, starts }) => {
         if (signal.aborted) return;
-        setHomeAttributes(ids, addr);
+        setHomeAttributes(ids, text, starts);
         const s = useStore.getState();
         s.set({ saved: s.saved.filter((key) => !key.startsWith('h:') || homeIndexOf(key.slice(2)) !== undefined) });
       });

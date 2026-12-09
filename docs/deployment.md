@@ -73,6 +73,9 @@ hold deployment credentials or deploy automatically.
 
 Run `python -m scripts.check_quality`, `python -m pytest tests -q`, and
 `npm run build`. With both local servers running, use `npx playwright test`.
-Set `TECHUM_URL` to smoke-test a deployed site. Browser tests use Chrome and
+Set `TECHUM_URL` to smoke-test a deployed site.
+On an Android emulator, `maestro --device <serial> test tests/maestro/android-smoke.yaml
+-e TECHUM_URL=<site>` walks the main flows in Chrome, and `tests/maestro/measure-android.mjs`
+reports frame times for panning, zooming and sliders using real touch input. Browser tests use Chrome and
 create anonymous test sessions, saves and expiring shares; they do not submit
 live place reports. The API unit suite uses isolated temporary databases.

@@ -5,6 +5,8 @@ import type { MapGeometry } from '../lib/mapData';
 
 const MAP_MAGIC = 0x314d4354;
 const GRID_CELL = 64;
+/** Draw tiles: only tiles in view are drawn, so a zoomed-in phone never redraws the whole borough. */
+const TILE = 400;
 
 function align(offset: number) { return (offset + 3) & ~3; }
 
@@ -127,11 +129,50 @@ function decode(buffer: ArrayBuffer): MapGeometry {
     }
   }
 
+  // Group triangles, outline edges and road segments by tile (roads also by kind, to keep draw order).
+  let tx0 = minX, ty0 = minY, tx1 = maxX, ty1 = maxY;
+  for (let i = 0; i < s * 4; i += 2) {
+    const x = segments[i], y = segments[i + 1];
+    if (x < tx0) tx0 = x; if (x > tx1) tx1 = x; if (y < ty0) ty0 = y; if (y > ty1) ty1 = y;
+  }
+  const tCols = Math.max(1, Math.ceil((tx1 - tx0) / TILE) + 1), tRows = Math.max(1, Math.ceil((ty1 - ty0) / TILE) + 1);
+  const tiles = tCols * tRows;
+  const tileAt = (x: number, y: number) =>
+    Math.min(tCols - 1, Math.max(0, Math.floor((x - tx0) / TILE))) + Math.min(tRows - 1, Math.max(0, Math.floor((y - ty0) / TILE))) * tCols;
+  const homeTile = new Uint32Array(homeCount);
+  for (let h = 0; h < homeCount; h++) homeTile[h] = tileAt((box[h * 4] + box[h * 4 + 2]) / 2, (box[h * 4 + 1] + box[h * 4 + 3]) / 2);
+  const triSorted = bucket(triangles.subarray(0, t), 3, (i) => homeTile[vertexHome[triangles[i * 3]]], tiles);
+  const edgeSorted = bucket(edges.subarray(0, e), 2, (i) => homeTile[vertexHome[edges[i * 2]]], tiles);
+  const rank = [1, 0, 2];
+  const segKey = (i: number) => rank[segKinds[i]] * tiles +
+    tileAt((segments[i * 4] + segments[i * 4 + 2]) / 2, (segments[i * 4 + 1] + segments[i * 4 + 3]) / 2);
+  const segSorted = bucket(segments.subarray(0, s * 4), 4, segKey, tiles * 3);
+  const kindSorted = bucket(segKinds.subarray(0, s), 1, segKey, tiles * 3).data;
+
   return {
-    homeCount, positions, vertexHome, triangles: triangles.slice(0, t), edges: edges.slice(0, e),
-    ringStart, homeRingStart, box, centre, segments: segments.subarray(0, s * 4), segKinds: segKinds.subarray(0, s),
+    homeCount, positions, vertexHome, triangles: triSorted.data as Uint32Array, edges: edgeSorted.data as Uint32Array,
+    ringStart, homeRingStart, box, centre, segments: segSorted.data as Float32Array, segKinds: kindSorted as Float32Array,
     grid: { minX, minY, cell: GRID_CELL, cols, rows, starts: counts, items: cellItems },
+    // Triangle and edge ranges are in index units (3 and 2 per record), ready for drawElements.
+    tiles: { minX: tx0, minY: ty0, size: TILE, cols: tCols, rows: tRows,
+      tri: triSorted.starts.map((v) => v * 3), edge: edgeSorted.starts.map((v) => v * 2), seg: segSorted.starts },
   };
+}
+
+/** Counting sort of fixed-size records by key; `starts` gives each key's first record. */
+function bucket<T extends Uint32Array | Float32Array>(src: T, stride: number, keyOf: (i: number) => number, keys: number) {
+  const n = src.length / stride;
+  const starts = new Uint32Array(keys + 1);
+  const key = new Uint32Array(n);
+  for (let i = 0; i < n; i++) { key[i] = keyOf(i); starts[key[i] + 1]++; }
+  for (let k = 0; k < keys; k++) starts[k + 1] += starts[k];
+  const next = starts.slice(0, keys);
+  const data = new (src.constructor as { new (n: number): T })(src.length);
+  for (let i = 0; i < n; i++) {
+    const at = next[key[i]]++ * stride;
+    for (let j = 0; j < stride; j++) data[at + j] = src[i * stride + j];
+  }
+  return { data, starts };
 }
 
 function convexQuad(p: Float32Array, first: number) {
@@ -152,12 +193,9 @@ self.onmessage = async (event: MessageEvent<{ url: string }>) => {
     if (!response.ok) throw new Error(`The map could not load (${response.status}). Please try again.`);
     const geometry = decode(await response.arrayBuffer());
     const transfer = [geometry.positions, geometry.vertexHome, geometry.triangles, geometry.edges, geometry.ringStart,
-      geometry.homeRingStart, geometry.box, geometry.centre, geometry.grid.starts, geometry.grid.items]
+      geometry.homeRingStart, geometry.box, geometry.centre, geometry.grid.starts, geometry.grid.items,
+      geometry.segments, geometry.segKinds, geometry.tiles.tri, geometry.tiles.edge, geometry.tiles.seg]
       .map((a) => a.buffer);
-    // Road arrays are views; copy them into their own buffers so they transfer cleanly.
-    geometry.segments = geometry.segments.slice();
-    geometry.segKinds = geometry.segKinds.slice();
-    transfer.push(geometry.segments.buffer, geometry.segKinds.buffer);
     (self as unknown as Worker).postMessage({ geometry }, transfer as ArrayBuffer[]);
   } catch (error) {
     (self as unknown as Worker).postMessage({ error: error instanceof Error ? error.message : 'The map could not load.' });

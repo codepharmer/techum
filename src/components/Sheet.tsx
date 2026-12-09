@@ -30,7 +30,8 @@ export function Sheet() {
     const dy = s ? e.clientY - s.y : 0;
     setDragY(null);
     if (!s) return;
-    if (Math.abs(dy) < 6) set({ sheetOpen: !s.open });
+    // A tap on the handle button is handled by its own click, which screen readers also use.
+    if (Math.abs(dy) < 6) { if (!(e.target as HTMLElement).closest('.grab-handle')) set({ sheetOpen: !s.open }); }
     else set({ sheetOpen: dy < 0 });
   };
 
@@ -48,13 +49,12 @@ export function Sheet() {
         onPointerMove={onMove}
         onPointerUp={onUp}
         onPointerCancel={onUp}
-        role="button"
-        tabIndex={0}
-        aria-expanded={open}
-        aria-label={open ? 'Collapse' : 'Expand'}
-        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && set({ sheetOpen: !open })}
       >
-        <span className="grab-bar" />
+        {/* The handle is its own button so the counts beside it stay readable to screen readers. */}
+        <button type="button" className="grab-handle" aria-expanded={open}
+          aria-label={open ? 'Collapse your list' : 'Expand your list'} onClick={() => set({ sheetOpen: !open })}>
+          <span className="grab-bar" />
+        </button>
         {sel ? (
           <div className="sheet-peek-row">
             <button

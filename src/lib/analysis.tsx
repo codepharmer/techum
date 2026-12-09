@@ -31,6 +31,7 @@ export type Analysis = {
 };
 
 const Ctx = createContext<Analysis | null>(null);
+const NO_STAYS: Stay[] = [];
 
 let eruvCache: { key: unknown; inside: Uint8Array } | null = null;
 function homesInEruv() {
@@ -133,8 +134,9 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
       if (!suggestion || gains[k] > suggestion.gain) suggestion = { need: n.id, min: tryMin[k], gain: gains[k] };
     });
 
-    const stays: Stay[] = [];
+    let stays = NO_STAYS;
     if (mode === 'stay') {
+      stays = [];
       for (const p of PLACES) {
         if (p.cat !== 'hotel') continue;
         let m = 0, total = 0, shulMin = Infinity;
