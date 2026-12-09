@@ -50,14 +50,23 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const controller = new AbortController();
     setError('');
-    const groups = Object.fromEntries([...countedMap].map(([id, ps]) => [id, ps.map((p) => p.id)]));
-    api<{ groups: Record<string, NearestResult> }>(`/api/towns/${META.id}/analysis`, {
-      method: 'POST', body: JSON.stringify({ version: META.version, groups }), signal: controller.signal,
-    }).then((result) => {
+    const load = async () => {
+      const entries = [...countedMap];
+      // Large boroughs have hundreds of thousands of origins per result group.
+      const batchSize = META.homes > 50_000 ? 1 : 13;
+      for (let i = 0; i < entries.length; i += batchSize) {
+        const batch = entries.slice(i, i + batchSize);
+        const groups = Object.fromEntries(batch.map(([id, ps]) => [id, ps.map((p) => p.id)]));
+        const result = await api<{ groups: Record<string, NearestResult> }>(`/api/towns/${META.id}/analysis`, {
+          method: 'POST', body: JSON.stringify({ version: META.version, groups }), signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        for (const [id, places] of batch) cacheWalks(places, result.groups[id]);
+      }
       if (controller.signal.aborted) return;
-      for (const [id, places] of countedMap) cacheWalks(places, result.groups[id]);
       setLoaded(signature);
-    }).catch((e: Error) => { if (!controller.signal.aborted) {
+    };
+    load().catch((e: Error) => { if (!controller.signal.aborted) {
       setError(e.message); setNeedsReload(e instanceof ApiError && e.status === 409);
     } });
     return () => controller.abort();

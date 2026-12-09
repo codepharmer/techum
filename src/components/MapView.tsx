@@ -9,6 +9,7 @@ import { prefersReducedMotion } from '../lib/hooks';
 import { nearestFrom, placeCounts } from '../lib/walk';
 import { useStore } from '../state/store';
 import { api } from '../lib/api';
+import { visiblePins, type Pin, type VisiblePin } from '../lib/mapPins';
 
 type View = { cx: number; cy: number; z: number };
 type Size = { w: number; h: number };
@@ -122,7 +123,6 @@ export function MapView({ mobile }: { mobile: boolean }) {
   // ---------- what is on the map ----------
   const stayMiss = useMemo(() => new Map(a.stays.map((s) => [s.place.id, s.misses])), [a.stays]);
 
-  type Pin = { p: Place; ghost: boolean };
   const pins = useMemo<Pin[]>(() => {
     const out: Pin[] = [];
     const seen = new Set<string>();
@@ -176,15 +176,21 @@ export function MapView({ mobile }: { mobile: boolean }) {
     return () => controller.abort();
   }, [origin, a.counted]);
   const routeTargets = useMemo(() => new Set(routes.map((r) => r.place.id)), [routes]);
+  const displayedPins = useMemo(() => {
+    const preserve = new Set(routeTargets);
+    if (sel?.kind === 'place') preserve.add(sel.id);
+    if (hoverPlace) preserve.add(hoverPlace);
+    return visiblePins(pins, view, size, preserve);
+  }, [pins, view, size, routeTargets, sel, hoverPlace]);
 
   // ---------- hit testing ----------
-  const hitPin = (x: number, y: number): string | null => {
+  const hitPin = (x: number, y: number): VisiblePin | null => {
     const z = viewRef.current.z;
-    let best: string | null = null;
+    let best: VisiblePin | null = null;
     let bestD = 15;
-    for (const { p } of pins) {
-      const d = Math.hypot(p.x - x, p.y - y) * z;
-      if (d < bestD) { bestD = d; best = p.id; }
+    for (const pin of displayedPins) {
+      const d = Math.hypot(pin.x - x, pin.y - y) * z;
+      if (d < bestD) { bestD = d; best = pin; }
     }
     return best;
   };
@@ -244,7 +250,7 @@ export function MapView({ mobile }: { mobile: boolean }) {
         const w = toWorld(cx, cy);
         const pin = hitPin(w.x, w.y);
         const r = wrapRef.current!.getBoundingClientRect();
-        setHoverPin(pin);
+        setHoverPin(pin?.p.id ?? null);
         setHoverHome(pin ? null : hitHome(w.x, w.y));
         setHoverAt({ x: cx - r.left, y: cy - r.top });
       });
@@ -289,9 +295,11 @@ export function MapView({ mobile }: { mobile: boolean }) {
         const w = toWorld(e.clientX, e.clientY);
         const pin = hitPin(w.x, w.y);
         if (pin) {
-          const p = PLACE_BY_ID.get(pin)!;
-          select({ kind: 'place', id: pin });
-          ensureVisible(p.x, p.y);
+          if (pin.count > 1) centerOn(pin.x, pin.y, Math.max(.35, viewRef.current.z * 3));
+          else {
+            select({ kind: 'place', id: pin.p.id });
+            ensureVisible(pin.x, pin.y);
+          }
           return;
         }
         const home = hitHome(w.x, w.y, e.pointerType !== "mouse");
@@ -393,7 +401,18 @@ export function MapView({ mobile }: { mobile: boolean }) {
         )}
         <Labels z={z} eruvOn={eruvOn} />
         <g className="pins">
-          {pins.map(({ p, ghost }) => {
+          {displayedPins.map(({ p, ghost, x, y, count }) => {
+            if (count > 1) return <g key={p.id} className="pin-cluster"
+              transform={`translate(${x} ${y}) scale(${1 / z})`} role="button" tabIndex={0}
+              aria-label={`Zoom into ${count} places`}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault(); e.stopPropagation();
+                  centerOn(x, y, Math.max(.35, z * 3));
+                }
+              }}>
+              <circle r={15} /><text textAnchor="middle" dominantBaseline="central">{count}</text>
+            </g>;
             const def = p.cat === 'hotel' ? null : NEEDS[p.cat];
             const Icon = def ? def.Icon : HOTEL_ICON;
             const target = routeTargets.has(p.id);
@@ -489,9 +508,16 @@ function HomeTip({ addr, status, text, x, y, flip }: {
 
 /** Actual road geometry; crossings are taken from Overture rather than drawn as a grid. */
 const Base = memo(function Base() {
-  return <g className="real-roads">{ROADS.map((r) => <polyline key={r.id}
-    points={r.points.map((p) => p.join(',')).join(' ')}
-    className={r.kind === 'rail' ? 'real-rail' : r.walkable ? 'real-road' : 'real-road restricted'} />)}</g>;
+  // Three paths keep borough-wide roads from creating hundreds of thousands of DOM nodes.
+  const paths = useMemo(() => {
+    const groups: Record<string, string[]> = {};
+    for (const road of ROADS) {
+      const kind = road.kind === 'rail' ? 'real-rail' : road.walkable ? 'real-road' : 'real-road restricted';
+      (groups[kind] ??= []).push(road.points.map((p, i) => `${i ? 'L' : 'M'}${p.join(',')}`).join(''));
+    }
+    return Object.entries(groups).map(([kind, parts]) => ({ kind, d: parts.join('') }));
+  }, []);
+  return <g className="real-roads">{paths.map(({ kind, d }) => <path key={kind} className={kind} d={d} />)}</g>;
 });
 
 const Homes = memo(function Homes({ paths }: { paths: { fit: string; near: string; none: string } }) {

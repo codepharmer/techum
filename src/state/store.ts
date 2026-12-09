@@ -15,7 +15,7 @@ type Persisted = {
   town: string;
   pace: Pace;
   needs: Record<Mode, NeedSetting[]>;
-  /** Per-place overrides of "does this one count". */
+  /** Per-place overrides and compact cat:<category> defaults for bulk changes. */
   counted: Record<string, boolean>;
   saved: string[];
   hintSeen: boolean;
@@ -112,7 +112,8 @@ export const useStore = create<Store>()(
       setAllCounted: (need, value) =>
         set((s) => {
           const next = { ...s.counted };
-          for (const p of placesFor(need)) next[p.id] = value;
+          for (const p of placesFor(need)) delete next[p.id];
+          next[`cat:${need}`] = value;
           return { counted: next };
         }),
       select: (sel) => set({ sel, routeNeed: null, sheetOpen: sel ? true : get().sheetOpen }),

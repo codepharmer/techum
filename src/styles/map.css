@@ -6,6 +6,10 @@
 .real-road { fill: none; stroke: #fffdf8; stroke-width: 10; stroke-linecap: round; stroke-linejoin: round; }
 .real-road.restricted { stroke: #ddd7ca; stroke-width: 13; }
 .real-rail { fill: none; stroke: #a39e91; stroke-width: 4; stroke-dasharray: 8 5; }
+.pin-cluster { cursor: pointer; }
+.pin-cluster circle { fill: #fffdf8; stroke: #6b7358; stroke-width: 1.5; }
+.pin-cluster text { fill: #273120; font-size: 11px; font-weight: 650; }
+.pin-cluster:focus circle { stroke: #b66b00; stroke-width: 3; }
 .route-error { position: absolute; left: 14px; top: 14px; max-width: 350px; padding: 10px; background: var(--surface); color: var(--bad); border-radius: 8px; }
 .road-casing rect { fill: none; stroke: #dcd5c5; stroke-width: 1.3px; vector-effect: non-scaling-stroke; }
 .road rect { fill: #fff; }

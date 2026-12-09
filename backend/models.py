@@ -1,10 +1,12 @@
 """The API accepts a bounded, explicit schema rather than arbitrary JSON blobs."""
 from typing import Literal
+from typing import get_args
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 NeedId = Literal['shul', 'eruv', 'mikvah', 'grocery', 'food', 'school', 'bakery',
                  'park', 'pharmacy', 'bus', 'train', 'library', 'urgent']
+CATEGORY_OVERRIDES = {"cat:" + cat for cat in get_args(NeedId) if cat != "eruv"}
 
 
 class Model(BaseModel):
@@ -72,6 +74,6 @@ class AnalysisRequest(Model):
     @field_validator('groups')
     @classmethod
     def bounded_groups(cls, value):
-        if any(len(ids) > 3000 or any(len(i) > 80 for i in ids) for ids in value.values()):
+        if any(len(ids) > 20_000 or any(len(i) > 80 for i in ids) for ids in value.values()):
             raise ValueError('Too many or invalid place IDs')
         return value

@@ -4,8 +4,10 @@ import hashlib
 import json
 from collections import Counter
 from datetime import datetime, timezone
+from pathlib import Path
 
-from shapely.geometry import Point, box
+from shapely import prepare
+from shapely.geometry import box, shape as geojson_shape
 from shapely.strtree import STRtree
 
 from scripts.build_graph import make_graph
@@ -21,12 +23,25 @@ def write_json(path, value):
     return hashlib.sha256(data).hexdigest()[:12]
 
 
+def coverage_area(town, projection, width, height):
+    """Optional official boundaries keep large cities from including adjacent boroughs."""
+    if not town.get("boundaryFile"):
+        return box(0, 0, width, height)
+    path = Path(__file__).resolve().parents[1] / town["boundaryFile"]
+    boundary = json.loads(path.read_text(encoding="utf-8"))
+    return projection.geometry(geojson_shape(boundary["geometry"]).wkb)
+
+
 def compile_town(town, release, rows, output):
     print(f"Compiling {town['id']}", flush=True)
     output.mkdir(parents=True, exist_ok=True)
     projection = Projection(town["bbox"])
     width, height = projection.point(town["bbox"][2], town["bbox"][1])
-    visible = box(0, 0, width, height)
+    visible = coverage_area(town, projection, width, height)
+    prepare(visible)
+    nearby = visible.buffer(2000) if town.get("boundaryFile") else None
+    if nearby is not None:
+        prepare(nearby)
     homes, places, entities = [], [], []
 
     addresses = [(projection.geometry(r["geometry"]), address_of(r)) for r in rows["address"]]
@@ -62,6 +77,8 @@ def compile_town(town, release, rows, output):
         if not cat or not name or row.get("operating_status") in ("permanently_closed", "closed"):
             continue
         point = projection.geometry(row["geometry"]).representative_point()
+        if nearby is not None and not nearby.covers(point):
+            continue
         websites = row.get("websites") or []
         web = next((w for w in websites if w.startswith(("https://", "http://"))), None)
         phones = row.get("phones") or []
@@ -95,8 +112,13 @@ def compile_town(town, release, rows, output):
     meta["version"] = version
     meta["dataUrl"] = f"/data/{stem}.json"
     meta["graphFile"] = f"{stem}.graph.json.gz"
+    meta["searchFile"] = f"{stem}.search.json.gz"
     write_json(output / f"{stem}.json", city)
     write_json(output / f"{stem}.graph.json", graph)
+    write_json(output / f"{stem}.search.json", {
+        "homes": [{"sourceId": h["sourceId"], "addr": h["addr"]} for h in homes],
+        "places": [{"id": p["id"], "name": p["name"], "addr": p["addr"]} for p in places],
+    })
     manifest_path = output / "towns.json"
     manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else []
     manifest = [t for t in manifest if t["id"] != town["id"]] + [meta]

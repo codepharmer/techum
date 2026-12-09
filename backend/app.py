@@ -12,7 +12,7 @@ from mangum import Mangum
 from starlette.middleware.gzip import GZipMiddleware
 
 from backend import datasets, storage
-from backend.models import AnalysisRequest, Report, SavedState, Search
+from backend.models import AnalysisRequest, CATEGORY_OVERRIDES, Report, SavedState, Search
 
 app = FastAPI(title="Techum API", version="1.0.0", docs_url="/api/docs", openapi_url="/api/openapi.json")
 app.add_middleware(GZipMiddleware, minimum_size=1000)
@@ -23,7 +23,8 @@ async def guard(request: Request, call_next):
     # Limit before parsing JSON, including chunked bodies.
     if request.method in ("POST", "PUT", "PATCH"):
         body = await request.body()
-        if len(body) > 160_000:
+        limit = 2_000_000 if request.url.path.endswith("/analysis") else 160_000
+        if len(body) > limit:
             return JSONResponse({"detail": "Request too large"}, status_code=413)
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -59,7 +60,7 @@ def require_town(town_id):
 def validate_search(search):
     meta = require_town(search.town)
     graph = datasets.graph(meta["graphFile"])
-    if any("p:" + p not in graph.data["origins"] for p in search.counted):
+    if any(p not in CATEGORY_OVERRIDES and "p:" + p not in graph.data["origins"] for p in search.counted):
         raise HTTPException(422, "A selected place is not in this town")
     if search.selection:
         prefix = "h:" if search.selection.kind == "home" else "p:"
@@ -88,6 +89,9 @@ def analyze(town_id: str, body: AnalysisRequest):
     meta = require_town(town_id)
     if body.version != meta["version"]:
         raise HTTPException(409, "Town data changed. Reload the map to continue.")
+    # Bound both response size and execution time on the serverless deployment.
+    if meta.get("homes", 0) > 50_000 and len(body.groups) > 1:
+        raise HTTPException(422, "Request one analysis group at a time for this town")
     graph = datasets.graph(meta["graphFile"])
     if any("p:" + p not in graph.data["origins"] for group in body.groups.values() for p in group):
         raise HTTPException(422, "Unknown counted place")
@@ -113,7 +117,7 @@ def route(town_id: str, source: str = Query(max_length=100), target: str = Query
 
 @app.get("/api/towns/{town_id}/search")
 def search(town_id: str, q: str = Query(min_length=2, max_length=120)):
-    data = datasets.get_city(require_town(town_id))
+    data = datasets.get_search_data(require_town(town_id))
     text = q.casefold().strip()
     results = [{"kind": "place", "id": p["id"], "title": p["name"], "address": p["addr"]}
                for p in data["places"] if text in (p["name"] + " " + p["addr"]).casefold()][:10]

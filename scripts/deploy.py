@@ -57,7 +57,10 @@ def publish(s3, bucket):
     # Upload only the current manifest's datasets, not unused intermediate imports.
     for town in manifest:
         city = town["dataUrl"].rsplit("/", 1)[1]
-        for name in [city, town["graphFile"].removesuffix(".gz")]:
+        files = [city, town["graphFile"].removesuffix(".gz")]
+        if town.get("searchFile"):
+            files.append(town["searchFile"].removesuffix(".gz"))
+        for name in files:
             zipped = (compiled / (name + ".gz")).read_bytes()
             s3.put_object(Bucket=bucket, Key="data/" + name, Body=zipped,
                           ContentType="application/json", ContentEncoding="gzip",

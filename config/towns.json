@@ -1,6 +1,55 @@
 [
-  {"id":"teaneck-nj","name":"Teaneck, NJ","bbox":[-74.035,40.862,-73.982,40.921]},
-  {"id":"lakewood-nj","name":"Lakewood, NJ","bbox":[-74.25,40.055,-74.16,40.12]},
-  {"id":"monsey-ny","name":"Monsey, NY","bbox":[-74.094,41.092,-74.049,41.136]},
-  {"id":"passaic-nj","name":"Passaic, NJ","bbox":[-74.153,40.843,-74.115,40.877]}
+  {
+    "id": "teaneck-nj",
+    "name": "Teaneck, NJ",
+    "bbox": [
+      -74.035,
+      40.862,
+      -73.982,
+      40.921
+    ]
+  },
+  {
+    "id": "lakewood-nj",
+    "name": "Lakewood, NJ",
+    "bbox": [
+      -74.25,
+      40.055,
+      -74.16,
+      40.12
+    ]
+  },
+  {
+    "id": "monsey-ny",
+    "name": "Monsey, NY",
+    "bbox": [
+      -74.094,
+      41.092,
+      -74.049,
+      41.136
+    ]
+  },
+  {
+    "id": "passaic-nj",
+    "name": "Passaic, NJ",
+    "bbox": [
+      -74.153,
+      40.843,
+      -74.115,
+      40.877
+    ]
+  },
+  {
+    "id": "brooklyn-ny",
+    "name": "Brooklyn, NY",
+    "bbox": [
+      -74.04189643176389,
+      40.569529993984325,
+      -73.83355923946421,
+      40.739127953134535
+    ],
+    "boundaryFile": "config/boundaries/brooklyn.geojson",
+    "boundarySource": "https://data.cityofnewyork.us/City-Government/Borough-Boundaries/gthc-hcne",
+    "boundaryRetrievedAt": "2026-12-09"
+  }
 ]

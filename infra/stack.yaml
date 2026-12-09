@@ -62,7 +62,7 @@ Resources:
       Runtime: python3.12
       Handler: backend.app.handler
       Role: !GetAtt ApiRole.Arn
-      MemorySize: 1536
+      MemorySize: 3072
       Timeout: 28
       ReservedConcurrentExecutions: 10
       Code: {S3Bucket: !Ref CodeBucket, S3Key: !Ref CodeKey}

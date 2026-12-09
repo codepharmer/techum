@@ -48,3 +48,13 @@ def graph(filename):
 
 def get_city(meta):
     return city(meta["dataUrl"].rsplit("/", 1)[1])
+
+
+@lru_cache(maxsize=4)
+def search_data(filename):
+    return read_file(filename)
+
+
+def get_search_data(meta):
+    # Older imports remain readable; new imports avoid loading map geometry to search.
+    return search_data(meta["searchFile"]) if meta.get("searchFile") else get_city(meta)

@@ -12,7 +12,7 @@ export function cacheWalks(places: Place[], result: NearestResult) {
   cache.set(groupKey(places), result);
 }
 export function placeCounts(p: Place, counted: Record<string, boolean>) {
-  return counted[p.id] ?? p.guess;
+  return counted[p.id] ?? counted[`cat:${p.cat}`] ?? p.guess;
 }
 export function placesFor(need: NeedId): Place[] { return PLACES.filter((p) => p.cat === need); }
 export function countedPlaces(need: NeedId, counted: Record<string, boolean>): Place[] {

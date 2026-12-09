@@ -17,13 +17,14 @@ an offline Overture importer. Source files are kept under 1,000 lines by CI.
    crossing alone cannot connect a bridge to a road underneath. Building and
    place access is estimated by projecting onto a nearby permitted road edge.
    The edge is split at that point. Access beyond 100 metres is unreachable.
-4. Versioned map JSON and graph JSON are written alongside a town manifest.
+4. Versioned map, graph and compact search JSON are written alongside a town manifest.
    S3/CloudFront serves map geometry; Lambda caches graphs from S3. The browser
    never downloads all-pairs distance matrices.
 5. `/analysis` performs one multi-source Dijkstra search per counted place set.
    It returns nearest-place indices and distances for every mapped origin.
    Moving sliders only compares those distances locally. Changing counted
-   places recomputes the server result. `/route` returns full road geometry.
+   places recomputes the server result. Large towns request one group at a time
+   to stay within Lambda response limits. `/route` returns full road geometry.
 
 ## Persistence
 
@@ -45,9 +46,11 @@ table or local SQLite database; no unauthenticated report-list endpoint exists.
 
 ## Coverage and limitations
 
-The picker lists only imported areas. A routing buffer allows walks to leave
-and re-enter the displayed rectangle. Counts include nearby places in that
-buffer. Searches match loaded building addresses and places; there is no
+The picker lists only imported areas. Brooklyn buildings are restricted to
+NYC's published borough boundary; other towns use their configured rectangles.
+A routing buffer allows walks to leave and re-enter the displayed area.
+Brooklyn places include destinations within two kilometres of its boundary.
+Counts include nearby places in that buffer. Searches match building addresses and places; there is no
 global address geocoder, property inventory, pricing or booking integration.
 
 Routes are walking estimates, not certified accessible paths. Conditional or

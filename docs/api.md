@@ -28,6 +28,9 @@ The version must match the town manifest. Each response group contains
 places in the map dataset's order. A `places` value indexes the places array;
 `-1` means unreachable or no counted destination. Unreachable distance is also
 `-1`, never zero. Sliders compare exact metres against pace × minutes.
+For towns with more than 50,000 homes, request one group at a time to bound
+response size. Each group accepts up to 20,000 place IDs; analysis requests
+are limited to 2 MB. Other writes remain limited to 160 KB.
 
 Route query parameters: `source=h:BUILDING_ID`, `target=p:PLACE_ID`, and
 `version=DATASET_VERSION`. Response: `meters`, `points` (projected metre pairs),
@@ -38,6 +41,8 @@ Saved state contains `version`, `saved` (up to 100 stable origin keys), and
 write. A 409 means another writer changed the record; reload rather than
 overwriting. A search contains town ID, mode, pace, needs, counted overrides,
 and an optional stable selection. See `backend/models.py` for exact bounds.
+Counted overrides use place IDs, or `cat:food`-style category defaults for
+bulk selections. An individual place override takes precedence.
 
 Errors: 401 invalid/expired session; 404 missing town, route or share; 409 stale
 dataset/state; 413 oversized request; 422 invalid input; 429 write limit.

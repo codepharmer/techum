@@ -6,6 +6,9 @@ import { clearWalkCache } from '../lib/walk';
 import { applySharedSearch, type SharedSearch } from '../lib/sharing';
 import { useStore } from '../state/store';
 import { Loading } from './Loading';
+import { NEED_ORDER } from '../data/needs';
+
+const categoryOverrides = new Set(NEED_ORDER.filter((id) => id !== 'eruv').map((id) => `cat:${id}`));
 
 export function Bootstrap() {
   const town = useStore((s) => s.town);
@@ -31,7 +34,7 @@ export function Bootstrap() {
       loadCity(data); clearWalkCache();
       const state = useStore.getState();
       state.set({ sel: null,
-        counted: Object.fromEntries(Object.entries(state.counted).filter(([id]) => PLACE_BY_ID.has(id))),
+        counted: Object.fromEntries(Object.entries(state.counted).filter(([id]) => PLACE_BY_ID.has(id) || categoryOverrides.has(id))),
         saved: state.saved.filter((key) => key.startsWith('h:') ? HOME_BY_ID.has(key.slice(2)) : PLACE_BY_ID.has(key.slice(2))),
       });
       if (shared) {

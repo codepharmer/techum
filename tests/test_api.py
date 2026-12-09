@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -83,3 +85,38 @@ def test_shared_rate_counter(client):
     assert storage.take_rate_limit("test", 2)
     assert storage.take_rate_limit("test", 2)
     assert not storage.take_rate_limit("test", 2)
+
+
+def test_category_defaults_survive_sharing_and_reject_unknown_categories(client):
+    body = search_body()
+    body["counted"] = {"cat:food": True, "cat:school": False, "b": False}
+    headers = auth(client)
+    result = client.post("/api/shares", json=body, headers=headers)
+    assert result.status_code == 201
+    assert client.get(result.json()["path"].replace("/?share=", "/api/shares/")).json() == body
+    body["counted"] = {"cat:unknown": True}
+    assert client.post("/api/shares", json=body, headers=headers).status_code == 422
+
+
+def test_borough_analysis_bounds_response_size(client, monkeypatch):
+    meta = {**datasets.towns()[0], "homes": 255_000}
+    monkeypatch.setattr(datasets, "towns", lambda: [meta])
+    body = {"version": meta["version"], "groups": {"shul": ["b"], "food": ["c"]}}
+    assert client.post("/api/towns/test-town/analysis", json=body).status_code == 422
+    # A borough category can exceed the old 3,000-place/request-body limits.
+    body["groups"] = {"food": ["b"] * 16_000}
+    encoded = json.dumps(body, indent=10)
+    assert len(encoded) > 160_000
+    result = client.post("/api/towns/test-town/analysis", content=encoded, headers={"Content-Type": "application/json"})
+    assert result.status_code == 200
+    assert result.json()["groups"]["food"]["meters"][2] == 0
+    assert client.post("/api/towns/test-town/analysis", content="x" * 2_000_001).status_code == 413
+
+
+def test_search_uses_compact_index(client, monkeypatch):
+    monkeypatch.setattr(datasets, "get_search_data", lambda _: {
+        "homes": [{"sourceId": "home", "addr": "770 Eastern Parkway"}],
+        "places": [{"id": "place", "name": "Example", "addr": "771 Eastern Parkway"}],
+    })
+    result = client.get("/api/towns/test-town/search", params={"q": "Eastern Parkway"})
+    assert [(r["kind"], r["id"]) for r in result.json()] == [("place", "place"), ("home", "home")]

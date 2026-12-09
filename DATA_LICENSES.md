@@ -21,3 +21,8 @@ subject to their source licenses, including ODbL obligations where applicable.
 
 No eruv boundaries or kosher-certification records are included. Categories
 and name-based defaults are search aids, not certification or religious guidance.
+
+Brooklyn's coverage boundary comes from the NYC Department of City Planning
+[Borough Boundaries dataset](https://data.cityofnewyork.us/City-Government/Borough-Boundaries/gthc-hcne),
+retrieved December 9, 2026. Its original GeoJSON feature is preserved in
+`config/boundaries/brooklyn.geojson`; NYC Open Data's source terms apply.

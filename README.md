@@ -12,7 +12,7 @@ compare saved locations, or find nearby places to stay.
 ## What works
 
 - Real Overture buildings, addresses, places and pedestrian street connections.
-- Imported coverage around Teaneck, Lakewood, Monsey and Passaic.
+- Imported coverage for Brooklyn, Teaneck, Lakewood, Monsey and Passaic.
 - Server-calculated nearest places and road-following routes; instant sliders.
 - Address/place search, configurable walking paces, and editable place lists.
 - Private anonymous server saves, local offline fallback, saved comparisons,
