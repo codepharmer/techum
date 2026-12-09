@@ -85,6 +85,8 @@ export function MapView({ mobile }: { mobile: boolean }) {
     const dur = 340;
     const step = (now: number) => {
       const k = Math.min(1, (now - start) / dur);
+      // Land exactly on the target so floating-point rounding cannot retain a zoom threshold.
+      if (k === 1) { setView(to); return; }
       const e = 1 - Math.pow(1 - k, 3);
       setView({
         cx: from.cx + (to.cx - from.cx) * e,
