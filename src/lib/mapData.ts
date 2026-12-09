@@ -17,6 +17,8 @@ export type MapGeometry = {
   segments: Float32Array;
   segKinds: Float32Array;
   grid: { minX: number; minY: number; cell: number; cols: number; rows: number; starts: Uint32Array; items: Uint32Array };
+  /** Draw ranges per tile: triangles and edges in index units, segments per kind (3 × tiles) in instances. */
+  tiles: { minX: number; minY: number; size: number; cols: number; rows: number; tri: Uint32Array; edge: Uint32Array; seg: Uint32Array };
 };
 
 export function loadGeometry(url: string, signal: AbortSignal): Promise<MapGeometry> {
@@ -50,8 +52,11 @@ export async function loadHomeAttributes(url: string, signal: AbortSignal) {
   if (magic !== HOMES_MAGIC) throw new Error('Address file is not in the expected format.');
   const ids = new Uint8Array(buffer, 16, idBytes);
   const text = new TextDecoder().decode(new Uint8Array(buffer, 16 + idBytes, textBytes));
-  const addr = count ? text.split('\n') : [];
-  return { ids, addr };
+  // Line starts, plus one past the end, so address i is text.slice(starts[i], starts[i + 1] - 1).
+  const starts = new Uint32Array(count + 1);
+  for (let i = 0, k = 1; i < text.length && k < count; i++) if (text.charCodeAt(i) === 10) starts[k++] = i + 1;
+  starts[count] = text.length + 1;
+  return { ids, text, starts };
 }
 
 const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));

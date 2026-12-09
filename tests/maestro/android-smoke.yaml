@@ -1,0 +1,81 @@
+# Android Chrome smoke test for Techum.
+# Run: maestro --device <serial> test tests/maestro/android-smoke.yaml -e TECHUM_URL=https://techum.nosson.ai
+appId: com.android.chrome
+---
+- launchApp:
+    clearState: true
+# Chrome's first-run screens differ by version; wait for one, then dismiss whichever appears.
+- extendedWaitUntil:
+    visible: "Welcome to Chrome"
+    timeout: 15000
+    optional: true
+- runFlow:
+    when:
+      visible: "Use without an account"
+    commands:
+      - tapOn: "Use without an account"
+- runFlow:
+    when:
+      visible: "Accept & continue"
+    commands:
+      - tapOn: "Accept & continue"
+- runFlow:
+    when:
+      visible: "No thanks"
+    commands:
+      - tapOn: "No thanks"
+- runFlow:
+    when:
+      visible: "No thanks"
+    commands:
+      - tapOn: "No thanks"
+- openLink: "${typeof TECHUM_URL === 'undefined' ? 'https://techum.nosson.ai' : TECHUM_URL}"
+- extendedWaitUntil:
+    visible: "Everything you need, a walk away."
+    timeout: 60000
+- takeScreenshot: maestro-1-welcome
+- tapOn: "Skip"
+- extendedWaitUntil:
+    visible: ".*homes fit.*"
+    timeout: 60000
+- takeScreenshot: maestro-2-teaneck
+# Drag the map: the page must stay responsive while panning.
+- swipe:
+    start: 50%, 30%
+    end: 20%, 45%
+    duration: 600
+- swipe:
+    start: 30%, 40%
+    end: 70%, 25%
+    duration: 600
+# Open the list and move a slider.
+- tapOn: "Expand your list"
+- extendedWaitUntil:
+    visible: "Who's walking"
+    timeout: 10000
+- tapOn: "Just me"
+- takeScreenshot: maestro-3-list
+- tapOn: "Collapse your list"
+# Switch to Brooklyn, the largest area.
+- tapOn: ".*Teaneck.*"
+- tapOn: "Brooklyn, NY"
+- extendedWaitUntil:
+    visible: ".*homes fit.*"
+    timeout: 90000
+- takeScreenshot: maestro-4-brooklyn
+- swipe:
+    start: 50%, 35%
+    end: 25%, 20%
+    duration: 500
+# Check an address and its walk times.
+- tapOn: ".*Check an address.*"
+- inputText: "596 EASTERN"
+- extendedWaitUntil:
+    visible: ".*596 EASTERN PKWY.*"
+    timeout: 15000
+- tapOn: ".*596 EASTERN PKWY.*"
+- extendedWaitUntil:
+    visible: "Save"
+    timeout: 15000
+- assertVisible: ".*Shul.*"
+- takeScreenshot: maestro-5-home

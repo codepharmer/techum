@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark, Check as CheckIcon, ChevronDown, Ellipsis, Flag, House, Info, MapPin, RotateCcw, Search, Share2,
 } from 'lucide-react';
-import { PLACES, TOWNS, home, homeAddresses } from '../data/city';
+import { PLACES, TOWNS, home, homeAddress, searchAddresses } from '../data/city';
 import { CAT_LABEL, HOTEL_ICON, NEEDS, type NeedId } from '../data/needs';
 import { useDismiss, useHomeAttributes } from '../lib/hooks';
 import { useStore } from '../state/store';
@@ -74,14 +74,6 @@ export function ModeSwitch({ size = 'md' }: { size?: 'sm' | 'md' }) {
   );
 }
 
-let lowered: { source: string[]; lower: string[] } | null = null;
-/** Lower-cased addresses, built once per town on the first search. */
-function lowerAddresses() {
-  const source = homeAddresses();
-  if (lowered?.source !== source) lowered = { source, lower: source.map((a) => a.toLowerCase()) };
-  return lowered.lower;
-}
-
 type Result =
   | { kind: 'home'; id: number; title: string; sub: string }
   | { kind: 'place'; id: string; title: string; sub: string; need?: NeedId; stay?: boolean };
@@ -127,10 +119,7 @@ function SearchBar({ mobile }: { mobile: boolean }) {
       seen.add(p.id);
       out.push({ kind: 'place', id: p.id, title: p.name, sub: `${CAT_LABEL[p.cat]} · ${p.addr}`, need: p.cat === 'hotel' ? undefined : (p.cat as NeedId), stay: p.cat === 'hotel' });
     }
-    const addresses = lowerAddresses();
-    for (let i = 0; i < addresses.length && out.length < 7; i++) {
-      if (addresses[i].includes(s)) out.push({ kind: 'home', id: i, title: homeAddresses()[i], sub: 'Home' });
-    }
+    for (const i of searchAddresses(s, 7 - out.length)) out.push({ kind: 'home', id: i, title: homeAddress(i), sub: 'Home' });
     return out;
   }, [q, attributes]);
 

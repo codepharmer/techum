@@ -84,6 +84,41 @@ export function placeGroups(need: NeedId): Place[][] {
 
 // ---------- loading ----------
 
+/** Walk files requested while the map is still downloading, so colours appear with the map. */
+const early = new Map<string, Promise<ArrayBuffer>>();
+
+/**
+ * Start downloading each listed need's default walk file now. Only when nothing has been
+ * changed from the defaults: edited lists are matched to files once the places have loaded.
+ */
+export function prefetchWalks(town: { walks?: Partial<Record<Cat, { all?: string; default?: string }>> },
+  needs: NeedId[], counted: Record<string, boolean>, signal: AbortSignal) {
+  if (Object.keys(counted).some((key) => !key.startsWith('cat:'))) return;
+  for (const need of needs) {
+    const files = town.walks?.[need as Cat];
+    const override = counted[`cat:${need}`];
+    const file = override === false ? undefined : override === true ? files?.all : files?.default ?? files?.all;
+    if (!file || early.has(file)) continue;
+    const request = fetch(`/data/${file}`, { signal }).then((r) => {
+      if (!r.ok) throw new Error(String(r.status));
+      return r.arrayBuffer();
+    });
+    request.catch(() => early.delete(file));
+    early.set(file, request);
+  }
+}
+
+async function walkFile(file: string, signal: AbortSignal) {
+  const started = early.get(file);
+  early.delete(file);
+  if (started) {
+    try { return await started; } catch { /* fall through to a fresh request */ }
+  }
+  const r = await fetch(`/data/${file}`, { signal });
+  if (!r.ok) throw new Error(`Walks could not load (${r.status}). Please try again.`);
+  return r.arrayBuffer();
+}
+
 const WALK_MAGIC = 0x31574354;
 
 function decodeWalks(buffer: ArrayBuffer): NearestResult {
@@ -123,9 +158,8 @@ export async function loadWalks(groups: [NeedId, Place[]][], signal: AbortSignal
   for (const [need, places] of missing) {
     const file = staticFile(need, places);
     if (!file) { fromServer.push([need, places]); continue; }
-    jobs.push(fetch(`/data/${file}`, { signal }).then(async (r) => {
-      if (!r.ok) throw new Error(`Walks could not load (${r.status}). Please try again.`);
-      const result = decodeWalks(await r.arrayBuffer());
+    jobs.push(walkFile(file, signal).then((buffer) => {
+      const result = decodeWalks(buffer);
       if (result.meters.length < HOME_COUNT) throw new Error('Walk file does not match this map. Reload the page.');
       store(places, result);
       onLoaded();

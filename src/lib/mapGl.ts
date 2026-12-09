@@ -78,6 +78,9 @@ export class MapGl {
   private edgeVao!: WebGLVertexArrayObject;
   private roadVao!: WebGLVertexArrayObject;
   private statusTex!: WebGLTexture;
+  private segBuffer!: WebGLBuffer;
+  private edgeSetup: (() => void) | null = null;
+  private kindBuffer!: WebGLBuffer;
   private statusData: Uint8Array;
   private uniforms = new Map<string, WebGLUniformLocation | null>();
   private buffers: WebGLBuffer[] = [];
@@ -146,21 +149,25 @@ export class MapGl {
     gl.bindVertexArray(this.homeVao);
     homeAttribs();
     this.buffer(gl.ELEMENT_ARRAY_BUFFER, geo.triangles);
-    this.edgeVao = gl.createVertexArray()!;
-    gl.bindVertexArray(this.edgeVao);
-    homeAttribs();
-    this.buffer(gl.ELEMENT_ARRAY_BUFFER, geo.edges);
+    // Outlines upload on first use: they only show zoomed in, and skipping them speeds startup.
+    this.edgeSetup = () => {
+      this.edgeVao = gl.createVertexArray()!;
+      gl.bindVertexArray(this.edgeVao);
+      homeAttribs();
+      this.buffer(gl.ELEMENT_ARRAY_BUFFER, geo.edges);
+      this.edgeSetup = null;
+    };
 
     this.roadVao = gl.createVertexArray()!;
     gl.bindVertexArray(this.roadVao);
     this.buffer(gl.ARRAY_BUFFER, new Float32Array([0, -1, 1, -1, 0, 1, 1, 1]));
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    this.buffer(gl.ARRAY_BUFFER, geo.segments);
+    this.segBuffer = this.buffer(gl.ARRAY_BUFFER, geo.segments);
     gl.enableVertexAttribArray(1);
     gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 0, 0);
     gl.vertexAttribDivisor(1, 1);
-    this.buffer(gl.ARRAY_BUFFER, geo.segKinds);
+    this.kindBuffer = this.buffer(gl.ARRAY_BUFFER, geo.segKinds);
     gl.enableVertexAttribArray(2);
     gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 0, 0);
     gl.vertexAttribDivisor(2, 1);
@@ -175,6 +182,12 @@ export class MapGl {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, TEX_WIDTH, this.statusData.length / TEX_WIDTH, 0,
       gl.RED_INTEGER, gl.UNSIGNED_BYTE, this.statusData);
+  }
+
+  /** Prepare lazily created GPU data ahead of need. */
+  warm() {
+    if (!this.lost) this.edgeSetup?.();
+    if (!this.lost) this.gl.bindVertexArray(null);
   }
 
   /** One byte per home: 0 misses two or more, 1 misses one, 2 fits, 3 neutral. */
@@ -201,6 +214,20 @@ export class MapGl {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const scale: [number, number] = [(2 * view.z) / size.w, (-2 * view.z) / size.h];
 
+    // Only tiles in view (plus one around them) are drawn; each row of tiles is one contiguous range.
+    const t = geo.tiles;
+    const halfW = size.w / 2 / view.z, halfH = size.h / 2 / view.z;
+    const clampC = (c: number) => Math.min(t.cols - 1, Math.max(0, c)), clampR = (r: number) => Math.min(t.rows - 1, Math.max(0, r));
+    const c0 = clampC(Math.floor((view.cx - halfW - t.minX) / t.size) - 1), c1 = clampC(Math.floor((view.cx + halfW - t.minX) / t.size) + 1);
+    const r0 = clampR(Math.floor((view.cy - halfH - t.minY) / t.size) - 1), r1 = clampR(Math.floor((view.cy + halfH - t.minY) / t.size) + 1);
+    const tiles = t.cols * t.rows;
+    const ranges = (starts: Uint32Array, base: number, each: (first: number, count: number) => void) => {
+      for (let r = r0; r <= r1; r++) {
+        const a = starts[base + r * t.cols + c0], b = starts[base + r * t.cols + c1 + 1];
+        if (b > a) each(a, b - a);
+      }
+    };
+
     gl.useProgram(this.roadProgram);
     gl.uniform2f(this.u(this.roadProgram, 'u_center'), view.cx, view.cy);
     gl.uniform2f(this.u(this.roadProgram, 'u_scale'), scale[0], scale[1]);
@@ -209,7 +236,16 @@ export class MapGl {
     gl.uniform3f(this.u(this.roadProgram, 'u_widths'), ROAD_WIDTHS[0], ROAD_WIDTHS[1], ROAD_WIDTHS[2]);
     gl.uniform4fv(this.u(this.roadProgram, 'u_colors'), ROAD_COLORS.flat());
     gl.bindVertexArray(this.roadVao);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, geo.segKinds.length);
+    for (let kind = 0; kind < 3; kind++) {
+      ranges(t.seg, kind * tiles, (first, count) => {
+        // WebGL 2 has no base instance, so point the per-instance attributes at the range.
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.segBuffer);
+        gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 0, first * 16);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.kindBuffer);
+        gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 0, first * 4);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+      });
+    }
 
     // Dimming blends homes toward the background, like the old 60% opacity, so pins and routes stand out.
     const alpha = options.dim ? 0.6 : 1;
@@ -223,11 +259,12 @@ export class MapGl {
     const mode = options.stay ? 'stay' : 'home';
     gl.uniform4fv(this.u(this.homeProgram, 'u_colors'), premultiply(HOME_FILL[mode]));
     gl.bindVertexArray(this.homeVao);
-    gl.drawElements(gl.TRIANGLES, geo.triangles.length, gl.UNSIGNED_INT, 0);
+    ranges(t.tri, 0, (first, count) => gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, first * 4));
     if (view.z >= 0.7) {
       gl.uniform4fv(this.u(this.homeProgram, 'u_colors'), premultiply(HOME_LINE[mode]));
+      this.edgeSetup?.();
       gl.bindVertexArray(this.edgeVao);
-      gl.drawElements(gl.LINES, geo.edges.length, gl.UNSIGNED_INT, 0);
+      ranges(t.edge, 0, (first, count) => gl.drawElements(gl.LINES, count, gl.UNSIGNED_INT, first * 4));
     }
     gl.bindVertexArray(null);
   }
@@ -239,7 +276,7 @@ export class MapGl {
     this.canvas.removeEventListener('webglcontextrestored', this.onRestored);
     if (this.lost) return;
     this.buffers.forEach((b) => gl.deleteBuffer(b));
-    [this.homeVao, this.edgeVao, this.roadVao].forEach((v) => gl.deleteVertexArray(v));
+    [this.homeVao, this.edgeVao, this.roadVao].forEach((v) => v && gl.deleteVertexArray(v));
     gl.deleteTexture(this.statusTex);
     gl.deleteProgram(this.homeProgram);
     gl.deleteProgram(this.roadProgram);

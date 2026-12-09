@@ -13,7 +13,7 @@ import { api } from '../lib/api';
 import { visiblePins, type Pin, type VisiblePin } from '../lib/mapPins';
 import { MapGl } from '../lib/mapGl';
 import { hitHome } from '../lib/mapHit';
-import { HomeTip, Labels, PinLayer, type PinState, type Window } from './MapLayers';
+import { HomeTip, Labels, PinIcons, PinLayer, type PinState, type Window } from './MapLayers';
 
 type View = { cx: number; cy: number; z: number };
 type Size = { w: number; h: number };
@@ -170,6 +170,16 @@ export function MapView({ mobile }: { mobile: boolean }) {
     }
   }, []); // The geometry is fixed for the life of this map.
   useLayoutEffect(() => { glRef.current?.setStatus(a.status); }, [a.status]);
+  // Upload building outlines while the page is idle, so the first zoom-in doesn't pay for it.
+  useEffect(() => {
+    const warm = () => glRef.current?.warm();
+    if ('requestIdleCallback' in window) {
+      const id = requestIdleCallback(warm, { timeout: 3000 });
+      return () => cancelIdleCallback(id);
+    }
+    const id = setTimeout(warm, 1500);
+    return () => clearTimeout(id);
+  }, []);
   useLayoutEffect(draw, [view, size, a.status, mode, focusCat, origin]);
 
   // ---------- what is on the map ----------
@@ -225,7 +235,17 @@ export function MapView({ mobile }: { mobile: boolean }) {
   // Pins and labels use a window two screens wide that only moves in half-screen steps, so a drag
   // usually redraws nothing but the WebGL layer.
   const z = view.z;
-  const spanX = size ? size.w / z : WORLD.w, spanY = size ? size.h / z : WORLD.h;
+  // While a zoom is moving, pins and names keep their current set and CSS rescales them; the set is
+  // recomputed once the zoom settles, at quarter-octave steps.
+  const [settledZ, setSettledZ] = useState(z);
+  useEffect(() => {
+    if (z === settledZ) return;
+    const timer = setTimeout(() => setSettledZ(z), 160);
+    return () => clearTimeout(timer);
+  }, [z, settledZ]);
+  const zoomStep = Math.pow(2, Math.round(Math.log2(settledZ) * 4) / 4);
+  // The window is sized from the zoom step too, so a zoom animation doesn't move it every frame.
+  const spanX = size ? size.w / zoomStep : WORLD.w, spanY = size ? size.h / zoomStep : WORLD.h;
   const step = Math.max(spanX, spanY) / 2;
   const qx = Math.floor(view.cx / step), qy = Math.floor(view.cy / step);
   const win = useMemo<Window>(() => {
@@ -237,8 +257,8 @@ export function MapView({ mobile }: { mobile: boolean }) {
     if (sel?.kind === 'place') preserve.add(sel.id);
     if (hoverPlace) preserve.add(hoverPlace);
     const w = win.x1 - win.x0, h = win.y1 - win.y0;
-    return visiblePins(pins, { cx: win.x0 + w / 2, cy: win.y0 + h / 2, z }, { w: w * z, h: h * z }, preserve);
-  }, [pins, win, z, routeTargets, sel, hoverPlace]);
+    return visiblePins(pins, { cx: win.x0 + w / 2, cy: win.y0 + h / 2, z: zoomStep }, { w: w * zoomStep, h: h * zoomStep }, preserve);
+  }, [pins, win, zoomStep, routeTargets, sel, hoverPlace]);
   const pinState = useMemo<PinState>(() => ({
     sel: sel?.kind === 'place' ? sel.id : null, hoverPlace, hoverPin, focusCat, routeTargets, routeNeed,
     origin: origin !== null, stayMiss,
@@ -432,6 +452,7 @@ export function MapView({ mobile }: { mobile: boolean }) {
     >
       <canvas ref={canvasRef} className="map-gl" aria-hidden="true" />
       <svg className="map-svg" viewBox={vb} preserveAspectRatio="xMidYMid meet">
+        <PinIcons />
         {eruvOn && ERUV.length > 0 && <polygon className="eruv" points={ERUV.map((p) => p.join(',')).join(' ')} />}
         {hoverPath && <path className="home-hover" d={hoverPath} />}
         {routes.length > 0 && (
@@ -443,8 +464,10 @@ export function MapView({ mobile }: { mobile: boolean }) {
           </g>
         )}
         {selPath && <path className="home-sel" d={selPath} />}
-        <Labels z={z} win={win} />
-        <PinLayer pins={displayedPins} z={z} state={pinState} onCluster={zoomCluster} />
+        <g style={{ ['--iz' as string]: 1 / z, fontSize: 10.5 / z, strokeWidth: 3.2 / z } as React.CSSProperties}>
+          <Labels zoomStep={zoomStep} win={win} />
+          <PinLayer pins={displayedPins} zoomStep={zoomStep} state={pinState} onCluster={zoomCluster} />
+        </g>
         {selHome && (
           <g className="home-marker" transform={`translate(${selHome.cx} ${selHome.y}) scale(${1 / z})`}>
             <path d="M0 -6 C -4 -10 -14 -14 -14 -25 A 14 14 0 1 1 14 -25 C 14 -14 4 -10 0 -6 Z" />

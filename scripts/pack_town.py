@@ -7,6 +7,7 @@ The browser draws the binary map with WebGL; nothing here changes routing result
 """
 import argparse
 import gzip
+import hashlib
 import json
 import math
 import re
@@ -25,11 +26,27 @@ UNREACHABLE = 65535
 NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
 
 
-def write(path, data):
+def write(output, stem, kind, ext, data):
+    """Name each file after its content: browsers and the CDN cache them for a year, so a changed
+    file must never reuse an old name."""
+    name = f"{stem}.{kind}-{hashlib.sha256(data).hexdigest()[:10]}.{ext}"
+    path = output / name
     temp = path.with_suffix(path.suffix + ".partial")
     temp.write_bytes(data)
     temp.replace(path)
     path.with_name(path.name + ".gz").write_bytes(gzip.compress(data, compresslevel=9, mtime=0))
+    return name
+
+
+def slim_place(place):
+    """The browser rebuilds each place's door from its position, so the file leaves it out,
+    along with empty and default fields."""
+    out = {k: v for k, v in place.items() if k != "door" and v is not None}
+    if out.get("inView") is True:
+        out.pop("inView")
+    if out.get("guess") is False:
+        out.pop("guess")
+    return out
 
 
 def pad4(buffer):
@@ -178,11 +195,15 @@ def pack_walks(result, place_count):
 
 def pack_town(output, meta, city, graph_data):
     stem = f"{meta['id']}-{meta['version']}"
-    write(output / f"{stem}.map.bin", pack_map(city))
-    write(output / f"{stem}.homes.bin", pack_homes(city["homes"]))
-    places = {"meta": city["meta"], "world": city["world"], "places": city["places"], "eruv": city["eruv"],
-              "labels": label_anchors(city["roads"]), "homes": len(city["homes"])}
-    write(output / f"{stem}.places.json", json.dumps(places, separators=(",", ":"), ensure_ascii=False).encode())
+    for place_index, place in enumerate(city["places"]):
+        if place["door"]["index"] != len(city["homes"]) + place_index:
+            raise ValueError("Place doors must follow homes in order")
+    map_name = write(output, stem, "map", "bin", pack_map(city))
+    homes_name = write(output, stem, "homes", "bin", pack_homes(city["homes"]))
+    places = {"meta": city["meta"], "world": city["world"], "places": [slim_place(p) for p in city["places"]],
+              "eruv": city["eruv"], "labels": label_anchors(city["roads"]), "homes": len(city["homes"])}
+    places_name = write(output, stem, "places", "json",
+                        json.dumps(places, separators=(",", ":"), ensure_ascii=False).encode())
     graph = WalkingGraph(graph_data)
     walks = {}
     for cat in sorted({p["cat"] for p in city["places"]}):
@@ -192,12 +213,11 @@ def pack_town(output, meta, city, graph_data):
         if sets.get("default") == []:
             sets.pop("default")
         for kind, chosen in sets.items():
-            name = f"{stem}.walk-{cat}-{kind}.bin"
-            write(output / name, pack_walks(graph.nearest(chosen), len(city["places"])))
+            name = write(output, stem, f"walk-{cat}-{kind}", "bin", pack_walks(graph.nearest(chosen), len(city["places"])))
             walks.setdefault(cat, {})[kind] = name
         print(f"  walks {cat}: {', '.join(sets)}", flush=True)
-    return {"mapUrl": f"/data/{stem}.map.bin", "placesUrl": f"/data/{stem}.places.json",
-            "homesUrl": f"/data/{stem}.homes.bin", "walks": walks}
+    return {"mapUrl": f"/data/{map_name}", "placesUrl": f"/data/{places_name}",
+            "homesUrl": f"/data/{homes_name}", "walks": walks}
 
 
 def main():
