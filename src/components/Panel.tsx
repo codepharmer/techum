@@ -1,10 +1,11 @@
-import { useCallback, useRef, useState, useMemo } from 'react';
-import { ChevronLeft, ChevronRight, Info, Plus, Search, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
+import { ChevronLeft, ChevronRight, Info, Plus, Search, X, LocateFixed } from 'lucide-react';
 import {
   MAX_MINUTES, MIN_MINUTES, NEEDS, NEED_ORDER, PACES, type NeedId, type NeedSetting,
 } from '../data/needs';
 import { useAnalysis } from '../lib/analysis';
-import { useDismiss } from '../lib/hooks';
+import { eruvMapped } from '../data/city';
+import { useDismiss, useMobile } from '../lib/hooks';
 import { placeCounts, placeGroups } from '../lib/walk';
 import { useStore } from '../state/store';
 import { Check, IconButton, Segmented, Swatch } from './ui';
@@ -90,10 +91,10 @@ function NeedRow({ n, hint }: { n: NeedSetting; hint: boolean }) {
             <span
               className="need-info"
               tabIndex={0}
-              title="No sourced eruv boundary is available. This requirement cannot be confirmed."
-              aria-label="About the eruv line"
+              title="There's no eruv map for this area yet, so this doesn't hide any homes. Check with the local eruv."
+              aria-label="About the eruv"
             >
-              <Info size={14} /> Unknown
+              <Info size={14} /> {eruvMapped() ? 'Mapped' : 'No map yet'}
             </span>
           ) : (
             <button
@@ -140,7 +141,7 @@ function AddNeed() {
   const ref = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setOpen(false), []);
   useDismiss(ref, open, close);
-  const available = NEED_ORDER.filter((id) => !needs.some((n) => n.id === id));
+  const available = NEED_ORDER.filter((id) => !needs.some((n) => n.id === id) && (id !== 'eruv' || eruvMapped()));
   if (available.length === 0) return null;
 
   return (
@@ -221,15 +222,43 @@ export function Summary({ variant = 'full' }: { variant?: 'full' | 'counts' | 't
   const a = useAnalysis();
   const mode = useStore((s) => s.mode);
   const setMin = useStore((s) => s.setMin);
+  const setPace = useStore((s) => s.setPace);
+  const set = useStore((s) => s.set);
+  const flyTo = useStore((s) => s.flyTo);
+  const mobile = useMobile();
   const cls = `summary ${variant === 'counts' ? 'counts' : variant === 'tip' ? 'tip-only' : ''}`;
+  const ready = a.needs.length > 0 && !(a.pending && a.misses[0] === 255);
 
-  // Offer the one change that adds the most homes, when it is worth a look.
-  const best = a.suggestion;
-  const s = mode === 'home' && best && best.gain >= Math.max(20, a.fit * 0.15) ? best : null;
-  const tip = s && (
+  // "Show me" visits the best areas in turn, so nobody has to scan a whole borough for the gold.
+  const [next, setNext] = useState(0);
+  useEffect(() => setNext(0), [a.hotspots]);
+  const spot = a.hotspots[next % Math.max(1, a.hotspots.length)];
+  const showMe = mode === 'home' && ready && spot && (
+    <button type="button" className="show-me" title={a.fit ? 'Zoom to where the most homes fit' : 'Zoom to where homes come closest'}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={() => { flyTo(spot.x, spot.y, mobile ? 0.55 : 0.85); setNext((n) => n + 1); }}>
+      <LocateFixed size={14} /> {next === 0 ? 'Show me' : 'Next area'}
+    </button>
+  );
+
+  const s = mode === 'home' && ready ? a.suggestion : null;
+  let tip: React.ReactNode = null;
+  if (s?.kind === 'minutes') tip = (
     <button type="button" className="tip" title="Apply this change" onClick={() => setMin(s.need, s.min)}>
       <span>Try {NEEDS[s.need].label.toLowerCase()} at {s.min} min</span>
       <span className="tip-gain">+{s.gain.toLocaleString()} homes</span>
+    </button>
+  );
+  else if (s?.kind === 'pace') tip = (
+    <button type="button" className="tip" title="Apply this change" onClick={() => setPace(s.pace)}>
+      <span>Try the "Just me" walking pace</span>
+      <span className="tip-gain">+{s.gain.toLocaleString()} homes</span>
+    </button>
+  );
+  else if (s?.kind === 'pick') tip = (
+    <button type="button" className="tip" title="Open the list" onClick={() => set({ pickerNeed: s.need, sheetOpen: true })}>
+      <span>No {NEEDS[s.need].many} are ticked</span>
+      <span className="tip-gain">Choose</span>
     </button>
   );
   if (variant === 'tip') return tip ? <div className={cls}>{tip}</div> : null;
@@ -240,6 +269,13 @@ export function Summary({ variant = 'full' }: { variant?: 'full' | 'counts' | 't
   } else if (mode === 'stay') {
     const fit = a.stays.filter((x) => x.misses === 0).length;
     counts = <span className="sum-item"><Swatch kind="fit" /><b>{fit}</b> of {a.stays.length} places to stay fit</span>;
+  } else if (ready && a.fit === 0) {
+    counts = (
+      <>
+        <span className="sum-item">No home fits all</span>
+        <span className="sum-item muted" title="Homes that miss one thing on your list"><Swatch kind="near" /><b>{a.near.toLocaleString()}</b> almost</span>
+      </>
+    );
   } else {
     counts = (
       <>
@@ -251,7 +287,7 @@ export function Summary({ variant = 'full' }: { variant?: 'full' | 'counts' | 't
 
   return (
     <div className={cls} aria-live="polite">
-      <div className="sum-row">{counts}</div>
+      <div className="sum-row">{counts}{showMe}</div>
       {variant === 'full' && tip}
     </div>
   );

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { HOME_COUNT, PLACES, GEO, ERUV, insideEruv, type Place } from '../data/city';
-import { NEEDS, SPEED, MAX_MINUTES, type NeedId, type NeedSetting } from '../data/needs';
+import { NEEDS, SPEED, MAX_MINUTES, type NeedId, type NeedSetting, type Pace } from '../data/needs';
 import { useStore } from '../state/store';
 import { countedPlaces, loadWalks, nearestFrom, walksFor, type NearestResult } from './walk';
 import { ApiError } from './api';
@@ -22,7 +22,10 @@ export type Analysis = {
   status: Uint8Array;
   fit: number;
   near: number;
-  suggestion: { need: NeedId; min: number; gain: number } | null;
+  /** The one change that helps most: a longer walk for one need, a faster pace, or ticking places. */
+  suggestion: Suggestion | null;
+  /** Centres of the areas with the most matching homes (fits, or near misses when nothing fits). */
+  hotspots: { x: number; y: number; count: number }[];
   stays: Stay[];
   /** Walks are still loading for at least one need; results shown may be from before the change. */
   pending: boolean;
@@ -30,8 +33,28 @@ export type Analysis = {
   retry: () => void;
 };
 
+export type Suggestion =
+  | { kind: 'minutes'; need: NeedId; min: number; gain: number }
+  | { kind: 'pace'; pace: Pace; gain: number }
+  | { kind: 'pick'; need: NeedId };
+
 const Ctx = createContext<Analysis | null>(null);
 const NO_STAYS: Stay[] = [];
+
+/** Each home's 400 m draw tile, reused to find where matches cluster. */
+let tileCache: { key: unknown; tile: Uint32Array } | null = null;
+function homeTiles() {
+  if (tileCache?.key !== GEO) {
+    const t = GEO.tiles, tile = new Uint32Array(HOME_COUNT);
+    for (let i = 0; i < HOME_COUNT; i++) {
+      const c = Math.min(t.cols - 1, Math.max(0, Math.floor((GEO.centre[i * 2] - t.minX) / t.size)));
+      const r = Math.min(t.rows - 1, Math.max(0, Math.floor((GEO.centre[i * 2 + 1] - t.minY) / t.size)));
+      tile[i] = r * t.cols + c;
+    }
+    tileCache = { key: GEO, tile };
+  }
+  return tileCache.tile;
+}
 
 let eruvCache: { key: unknown; inside: Uint8Array } | null = null;
 function homesInEruv() {
@@ -86,26 +109,30 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
     const misses = new Uint8Array(N);
     const firstMiss = new Int8Array(N).fill(-1);
     const status = new Uint8Array(N);
-    // Per need: 0 compare walk, 1 never met (nothing counted), 2 eruv, 3 not loaded yet (skipped).
+    // Per need: 0 compare walk, 1 never met (nothing counted), 2 eruv, 3 skipped (loading, or no eruv map).
     const kinds = new Uint8Array(needs.length);
     const arrays: (Float32Array | null)[] = [];
     const limits = needs.map((n) => n.min * speed);
+    let waiting = false;
     needs.forEach((n, k) => {
       arrays.push(null);
-      if (NEEDS[n.id].area) { kinds[k] = 2; return; }
+      // Without a sourced eruv map the requirement can't be checked, so it never hides a home.
+      if (NEEDS[n.id].area) { kinds[k] = ERUV.length ? 2 : 3; return; }
       const places = countedMap.get(n.id) ?? [];
       if (!places.length) { kinds[k] = 1; return; }
       const fresh = walksFor(places);
       if (fresh) stale.current.set(n.id, fresh);
       const result = fresh ?? stale.current.get(n.id);
-      if (result) arrays[k] = result.meters; else kinds[k] = 3;
+      if (result) arrays[k] = result.meters; else { kinds[k] = 3; waiting = true; }
     });
-    const eruv = needs.some((n) => NEEDS[n.id].area) ? homesInEruv() : null;
+    const eruv = ERUV.length && needs.some((n) => NEEDS[n.id].area) ? homesInEruv() : null;
     const known = needs.length > 0 && Array.prototype.some.call(kinds, (kind: number) => kind !== 3);
-    // A few more minutes for one need: how many near misses would that turn into fits?
-    const tryMin = needs.map((n) => Math.min(MAX_MINUTES, n.min + (n.min < 10 ? 2 : 3)));
-    const tryLimit = tryMin.map((min) => min * speed);
-    const gains = new Uint32Array(needs.length);
+    // For homes that miss only one walk: how many minutes that walk needs (histogram per need).
+    const SPAN = MAX_MINUTES + 1;
+    const needed = new Uint32Array(needs.length * SPAN);
+    const tiles = homeTiles();
+    const tileCount = GEO.tiles.cols * GEO.tiles.rows;
+    const fitSum = new Float64Array(tileCount * 3), nearSum = new Float64Array(tileCount * 3);
     let fit = 0, near = 0;
 
     // One pass over every home: this runs on each slider step, so it stays branch-light.
@@ -120,19 +147,70 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
       }
       misses[b] = m;
       firstMiss[b] = first;
-      if (m === 0) { fit++; status[b] = STATUS.fit; }
-      else if (m === 1) {
+      const t = tiles[b] * 3;
+      if (m === 0) {
+        fit++; status[b] = STATUS.fit;
+        fitSum[t] += GEO.centre[b * 2]; fitSum[t + 1] += GEO.centre[b * 2 + 1]; fitSum[t + 2]++;
+      } else if (m === 1) {
         near++; status[b] = STATUS.near;
-        if (kinds[first] === 0 && arrays[first]![b] <= tryLimit[first]) gains[first]++;
+        nearSum[t] += GEO.centre[b * 2]; nearSum[t + 1] += GEO.centre[b * 2 + 1]; nearSum[t + 2]++;
+        if (kinds[first] === 0) {
+          const minutes = Math.max(1, Math.ceil(arrays[first]![b] / speed));
+          if (minutes <= MAX_MINUTES) needed[first * SPAN + minutes]++;
+        }
       } else status[b] = STATUS.none;
     }
 
-    // Which single walk-time change would add the most homes? Never suggests dropping the eruv.
-    let suggestion: Analysis['suggestion'] = null;
-    if (known) needs.forEach((n, k) => {
-      if (kinds[k] !== 0 || n.min >= MAX_MINUTES || gains[k] === 0) return;
-      if (!suggestion || gains[k] > suggestion.gain) suggestion = { need: n.id, min: tryMin[k], gain: gains[k] };
-    });
+    // The change that helps most. A list with nothing ticked comes first: it explains every miss.
+    let suggestion: Suggestion | null = null;
+    const empty = needs.findIndex((_, k) => kinds[k] === 1);
+    if (known && empty >= 0) suggestion = { kind: 'pick', need: needs[empty].id };
+    else if (known) {
+      const target = fit === 0 ? 1 : Math.max(20, Math.ceil(fit * 0.15));
+      let bestScore = 0;
+      needs.forEach((n, k) => {
+        if (kinds[k] !== 0 || n.min >= MAX_MINUTES) return;
+        for (const step of [n.min < 10 ? 2 : 3, 5, 10]) {
+          const min = Math.min(MAX_MINUTES, n.min + step);
+          let gain = 0;
+          for (let x = n.min + 1; x <= min; x++) gain += needed[k * SPAN + x];
+          const score = gain / (min - n.min);
+          if (gain >= target && score > bestScore) { bestScore = score; suggestion = { kind: 'minutes', need: n.id, min, gain }; }
+        }
+      });
+      // Nothing fits at a slow pace: say how many fit at a normal adult pace.
+      if (fit === 0 && pace !== 'me') {
+        const fast = SPEED.me;
+        let gain = 0;
+        for (let b = 0; b < N; b++) {
+          let ok = true;
+          for (let k = 0; k < kinds.length && ok; k++) {
+            const kind = kinds[k];
+            if (kind === 0) ok = arrays[k]![b] <= needs[k].min * fast;
+            else if (kind === 2) ok = eruv![b] === 1;
+            else if (kind === 1) ok = false;
+          }
+          if (ok) gain++;
+        }
+        const current = suggestion as Suggestion | null;
+        if (gain > 0 && (!current || current.kind !== 'minutes' || gain > current.gain)) suggestion = { kind: 'pace', pace: 'me', gain };
+      }
+    }
+
+    // Up to five well-separated areas where the most homes fit (or nearly fit, when none do).
+    const sums = fit > 0 ? fitSum : nearSum;
+    const order = Array.from({ length: tileCount }, (_, i) => i).filter((i) => sums[i * 3 + 2] > 0)
+      .sort((a, b) => sums[b * 3 + 2] - sums[a * 3 + 2]);
+    const hotspots: Analysis['hotspots'] = [];
+    const picked: number[] = [];
+    const cols = GEO.tiles.cols;
+    for (const i of order) {
+      if (hotspots.length >= 5) break;
+      if (picked.some((j) => Math.max(Math.abs((j % cols) - (i % cols)), Math.abs(Math.floor(j / cols) - Math.floor(i / cols))) < 3)) continue;
+      picked.push(i);
+      const count = sums[i * 3 + 2];
+      hotspots.push({ x: sums[i * 3] / count, y: sums[i * 3 + 1] / count, count });
+    }
 
     let stays = NO_STAYS;
     if (mode === 'stay') {
@@ -141,7 +219,7 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
         if (p.cat !== 'hotel') continue;
         let m = 0, total = 0, shulMin = Infinity;
         for (const n of needs) {
-          if (NEEDS[n.id].area) { if (!insideEruv(p.x, p.y)) m++; continue; }
+          if (NEEDS[n.id].area) { if (ERUV.length && !insideEruv(p.x, p.y)) m++; continue; }
           const { meters } = nearestFrom(p.door, countedMap.get(n.id) ?? []);
           const min = meters / speed;
           if (n.id === 'shul') shulMin = min;
@@ -154,11 +232,11 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
     }
 
     return {
-      speed, needs, counted: countedMap, misses, firstMiss, status, fit, near, suggestion, stays,
-      pending: pending || (needs.length > 0 && !known), error,
+      speed, needs, counted: countedMap, misses, firstMiss, status, fit, near, suggestion, hotspots, stays,
+      pending: pending || waiting, error,
       retry: () => (needsReload ? location.reload() : setAttempt((n) => n + 1)),
     };
-  }, [needs, countedMap, speed, mode, loaded, pending, error, needsReload]);
+  }, [needs, countedMap, speed, pace, mode, loaded, pending, error, needsReload]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

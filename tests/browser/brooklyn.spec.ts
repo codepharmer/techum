@@ -12,8 +12,12 @@ test('Brooklyn supports borough-wide maps, routes and compact saved preferences'
   await page.getByRole('option', { name: 'Brooklyn, NY' }).click();
   await expect(page.getByRole('button', { name: /Brooklyn/ })).toBeVisible({ timeout: 120_000 });
   console.log(`Brooklyn map ready in ${((Date.now() - started) / 1000).toFixed(1)} seconds`);
-  await page.getByRole('button', { name: /^Zoom into \d+ places$/ }).first().press('Enter');
+  // The borough overview shows where homes fit, not a carpet of place clusters.
   await expect(page.locator('.pin-cluster')).toHaveCount(0);
+  await expect(page.getByText(/homes fit/)).toBeVisible();
+  await page.getByRole('button', { name: /Show me/ }).click();
+  await expect(page.getByRole('button', { name: /Next area/ })).toBeVisible();
+  await expect(page.locator('.pins .pin').first()).toBeAttached();
   const search = page.getByRole('combobox', { name: 'Check an address or a place' });
   await search.fill('Chabad Lubavitch World Headquarters');
   await page.getByRole('option').filter({ hasText: 'Chabad Lubavitch World Headquarters' }).first().click();

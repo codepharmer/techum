@@ -62,3 +62,34 @@ test('mobile onboarding and report validation', async ({ page }) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
   expect(overflow).toBe(false);
 });
+
+test('pulling the top bar down refreshes and keeps the map in place', async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Skip', exact: true }).click();
+  await expect(page.getByText(/homes fit/)).toBeVisible({ timeout: 60_000 });
+  await page.getByRole('button', { name: /Show me/ }).click();
+  await page.waitForTimeout(1000);
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  const touch = (type: string, y = 0) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 200, y }] });
+  const pull = async (dy: number) => {
+    await touch('touchStart', 30);
+    for (let i = 1; i <= 10; i++) await touch('touchMove', 30 + (dy * i) / 10);
+    await touch('touchEnd');
+  };
+  await page.evaluate(() => { (window as unknown as { mark: number }).mark = 1; });
+  await pull(60);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => (window as unknown as { mark?: number }).mark)).toBe(1);
+  // Street names on screen show where the map is.
+  const before = await page.locator('g.labels').textContent();
+  expect(before).toBeTruthy();
+  const reloaded = page.waitForEvent('load');
+  await pull(240);
+  await reloaded;
+  await expect(page.getByText(/homes fit/)).toBeVisible({ timeout: 60_000 });
+  expect(await page.evaluate(() => (window as unknown as { mark?: number }).mark)).toBeUndefined();
+  await expect.poll(() => page.locator('g.labels').textContent()).toBe(before);
+});

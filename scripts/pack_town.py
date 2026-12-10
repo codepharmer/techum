@@ -24,6 +24,9 @@ WALK_MAGIC = 0x31574354  # "TCW1"
 HOMES_MAGIC = 0x31484354  # "TCH1"
 UNREACHABLE = 65535
 NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
+# Overture rail classes. Rail draws as a thin line; subways run underground and aren't drawn.
+RAIL = {"rail", "standard_gauge", "narrow_gauge", "light_rail", "tram", "monorail", "funicular"}
+HIDDEN = {"subway", "water"}
 
 
 def write(output, stem, kind, ext, data):
@@ -108,6 +111,8 @@ def pack_map(city):
 
     road_sizes, road_kinds, road_starts, road_steps = array("H"), bytearray(), array("i"), array("h")
     for road in city["roads"]:
+        if road["kind"] in HIDDEN:
+            continue
         points = road["points"]
         dense = [points[0]]
         for x, y in points[1:]:
@@ -119,7 +124,7 @@ def pack_map(city):
         for start in range(0, len(dense) - 1, 65534):
             chunk = dense[start:start + 65535]
             road_sizes.append(len(chunk))
-            road_kinds.append(2 if road["kind"] == "rail" else 0 if road["walkable"] else 1)
+            road_kinds.append(2 if road["kind"] in RAIL else 0 if road["walkable"] else 1)
             qx, qy = decimetres(chunk[0][0]), decimetres(chunk[0][1])
             road_starts.extend((qx, qy))
             for x, y in chunk[1:]:
@@ -142,7 +147,8 @@ def label_anchors(roads):
     best = {}
     for road in roads:
         name, points = road.get("name"), road["points"]
-        if not name or len(points) < 2:
+        # Street names only: rail and subway lines aren't places you walk along.
+        if not name or len(points) < 2 or road["kind"] in RAIL | HIDDEN:
             continue
         lengths = [math.dist(points[i], points[i + 1]) for i in range(len(points) - 1)]
         total = sum(lengths)

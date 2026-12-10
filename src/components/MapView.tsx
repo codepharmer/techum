@@ -20,6 +20,16 @@ type Size = { w: number; h: number };
 type Route = { need: string; place: Place; meters: number; pts: string };
 
 const MAX_Z = 5;
+const VIEW_KEY = 'techum-view';
+
+/** The view saved when this tab last left the page, if it was on the same town. */
+function restoredView(): View | null {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? 'null');
+    sessionStorage.removeItem(VIEW_KEY);
+    return v?.town === META.id && [v.cx, v.cy, v.z].every(Number.isFinite) ? { cx: v.cx, cy: v.cy, z: v.z } : null;
+  } catch { return null; }
+}
 
 export function MapView({ mobile }: { mobile: boolean }) {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -76,8 +86,16 @@ export function MapView({ mobile }: { mobile: boolean }) {
   useEffect(() => {
     if (!size || inited.current) return;
     inited.current = true;
-    setView(homeView(size));
-  }, [size, homeView]);
+    const kept = restoredView();
+    setView(kept ? clampView(kept) : homeView(size));
+  }, [size, homeView, clampView]);
+
+  // A refresh keeps the map where it was: the view is kept for this tab only, and used once.
+  useEffect(() => {
+    const keep = () => sessionStorage.setItem(VIEW_KEY, JSON.stringify({ town: META.id, ...viewRef.current }));
+    addEventListener('pagehide', keep);
+    return () => removeEventListener('pagehide', keep);
+  }, []);
 
   // Pointer events can arrive faster than the screen refreshes; apply at most one view per frame.
   const frame = useRef(0);
@@ -257,8 +275,12 @@ export function MapView({ mobile }: { mobile: boolean }) {
     if (sel?.kind === 'place') preserve.add(sel.id);
     if (hoverPlace) preserve.add(hoverPlace);
     const w = win.x1 - win.x0, h = win.y1 - win.y0;
-    return visiblePins(pins, { cx: win.x0 + w / 2, cy: win.y0 + h / 2, z: zoomStep }, { w: w * zoomStep, h: h * zoomStep }, preserve);
-  }, [pins, win, zoomStep, routeTargets, sel, hoverPlace]);
+    // Zoomed out, the coloured homes are the answer: place pins wait until you zoom in, except
+    // places to stay, the need you point at in the list, and anything selected.
+    const overview = zoomStep < 0.35;
+    const shown = overview ? pins.filter(({ p }) => p.cat === 'hotel' || p.cat === focusCat || preserve.has(p.id)) : pins;
+    return visiblePins(shown, { cx: win.x0 + w / 2, cy: win.y0 + h / 2, z: zoomStep }, { w: w * zoomStep, h: h * zoomStep }, preserve);
+  }, [pins, win, zoomStep, routeTargets, sel, hoverPlace, focusCat]);
   const pinState = useMemo<PinState>(() => ({
     sel: sel?.kind === 'place' ? sel.id : null, hoverPlace, hoverPin, focusCat, routeTargets, routeNeed,
     origin: origin !== null, stayMiss,

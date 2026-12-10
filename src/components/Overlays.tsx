@@ -62,7 +62,7 @@ function useSpotResult() {
   const a = useAnalysis();
   return (s: Spot) => {
     const cells = a.needs.map((n) => {
-      if (NEEDS[n.id].area) return { id: n.id, ok: s.inEruv, min: null as number | null, place: '' };
+      if (NEEDS[n.id].area) return { id: n.id, ok: s.inEruv !== false, unknown: s.inEruv === null, min: null as number | null, place: '' };
       const { place, meters } = nearestFrom(s.door, a.counted.get(n.id) ?? []);
       return { id: n.id, ok: meters <= n.min * a.speed, min: minutes(meters, a.speed), place: place?.name ?? '' };
     });
@@ -139,7 +139,7 @@ function Saved() {
                       const isBest = b !== null && c.min === b;
                       return (
                         <td key={s.key} className={`${c.ok ? '' : 'bad'} ${isBest ? 'best' : ''}`} title={c.place}>
-                          {c.min === null ? (c.ok === null ? 'Unknown' : c.ok ? 'Inside' : 'Outside') : Number.isFinite(c.min) ? `${c.min} min` : 'None'}
+                          {c.min === null ? ('unknown' in c && c.unknown ? 'No map yet' : c.ok ? 'Inside' : 'Outside') : Number.isFinite(c.min) ? `${c.min} min` : 'None'}
                         </td>
                       );
                     })}

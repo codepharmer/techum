@@ -59,7 +59,7 @@ const initial: Persisted = {
   onboarded: false,
   mode: 'home',
   town: 'Teaneck, NJ',
-  pace: 'kids',
+  pace: 'me',
   needs: DEFAULT_NEEDS,
   counted: {},
   saved: [],
