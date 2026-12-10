@@ -59,6 +59,20 @@
 .menu .badge { margin-left: auto; }
 .menu-sep { height: 1px; background: var(--line); margin: 6px 4px; }
 
+/* Pull to refresh: the spinner slides out from under the top bar. */
+.ptr {
+  position: fixed; left: 50%; top: calc(var(--topbar-h) - 40px); z-index: 19;
+  width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--surface); color: var(--ink-2); box-shadow: var(--sh-2);
+  opacity: 0; transform: translate(-50%, 0); pointer-events: none;
+  transition: transform 0.2s var(--ease), opacity 0.2s, color 0.12s;
+}
+.ptr.pulling { transition: color 0.12s; }
+.ptr.ready, .ptr.reloading { color: var(--gold); }
+.ptr svg { transform: rotate(var(--turn, 0deg)); }
+.ptr.reloading svg { animation: ptr-spin 0.7s linear infinite; }
+@keyframes ptr-spin { to { transform: rotate(360deg); } }
+
 /* ---------- Layout ---------- */
 .stage { flex: 1; display: flex; min-height: 0; position: relative; }
 .panel {

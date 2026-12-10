@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bookmark, Check as CheckIcon, ChevronDown, Ellipsis, Flag, House, Info, MapPin, RotateCcw, Search, Share2,
+  Bookmark, Check as CheckIcon, ChevronDown, Ellipsis, Flag, House, Info, MapPin, RefreshCw, RotateCcw, Search, Share2,
 } from 'lucide-react';
 import { PLACES, TOWNS, home, homeAddress, searchAddresses } from '../data/city';
 import { CAT_LABEL, HOTEL_ICON, NEEDS, type NeedId } from '../data/needs';
@@ -8,14 +8,18 @@ import { useDismiss, useHomeAttributes } from '../lib/hooks';
 import { useStore } from '../state/store';
 import { CandlesIcon, LogoMark } from './icons';
 import { IconButton, Segmented } from './ui';
+import { PullToRefresh } from './PullToRefresh';
 import { shareSearch } from '../lib/sharing';
 
 export function TopBar({ mobile }: { mobile: boolean }) {
   const saved = useStore((s) => s.saved.length);
   const set = useStore((s) => s.set);
   const openSaved = () => set({ overlay: 'saved' });
+  const bar = useRef<HTMLElement>(null);
   return (
-    <header className="topbar">
+    <>
+    <PullToRefresh from={bar} />
+    <header className="topbar" ref={bar}>
       <div className="brand" aria-label="Techum">
         <LogoMark size={30} />
         {!mobile && <span className="wordmark">techum</span>}
@@ -40,6 +44,7 @@ export function TopBar({ mobile }: { mobile: boolean }) {
       )}
       <Menu mobile={mobile} />
     </header>
+    </>
   );
 }
 
@@ -235,6 +240,9 @@ function Menu({ mobile }: { mobile: boolean }) {
       </IconButton>
       {open && (
         <div className="menu pop" role="menu">
+          <button type="button" role="menuitem" onClick={() => location.reload()}>
+            <RefreshCw size={16} /> Refresh
+          </button>
           {mobile && (
             <button
               type="button"
