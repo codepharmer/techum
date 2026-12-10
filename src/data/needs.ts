@@ -26,10 +26,10 @@ export type NeedDef = {
 };
 
 export const NEEDS: Record<NeedId, NeedDef> = {
-  shul: { id: 'shul', one: 'shul', label: 'Shul', many: 'shuls', Icon: ShulIcon, def: 8 },
+  shul: { id: 'shul', one: 'shul', label: 'Shul', many: 'shuls', Icon: ShulIcon, def: 10 },
   eruv: { id: 'eruv', one: '', label: 'Inside the eruv', many: '', Icon: EruvIcon, area: true, def: 0 },
   mikvah: { id: 'mikvah', one: 'mikvah', label: 'Mikvah', many: 'mikvaos', Icon: Droplets, def: 15 },
-  grocery: { id: 'grocery', one: 'store', label: 'Kosher grocery', many: 'stores', Icon: ShoppingBasket, guessed: true, def: 12 },
+  grocery: { id: 'grocery', one: 'store', label: 'Kosher grocery', many: 'stores', Icon: ShoppingBasket, guessed: true, def: 15 },
   food: { id: 'food', one: 'place', label: 'Kosher food', many: 'places', Icon: UtensilsCrossed, guessed: true, def: 12 },
   school: { id: 'school', one: 'school', label: 'Day school', many: 'schools', Icon: School, guessed: true, def: 15 },
   bakery: { id: 'bakery', one: 'bakery', label: 'Bakery', many: 'bakeries', Icon: Croissant, guessed: true, def: 12 },
@@ -68,8 +68,8 @@ export type NeedSetting = { id: NeedId; min: number };
 
 export const DEFAULT_NEEDS: Record<Mode, NeedSetting[]> = {
   home: [
-    { id: 'shul', min: 8 },
-    { id: 'grocery', min: 12 },
+    { id: 'shul', min: 10 },
+    { id: 'grocery', min: 15 },
     { id: 'school', min: 15 },
     { id: 'park', min: 10 },
   ],

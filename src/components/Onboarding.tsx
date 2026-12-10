@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronLeft, House, Search } from 'lucide-react';
-import { TOWNS } from '../data/city';
+import { TOWNS, townHasEruv } from '../data/city';
 import { NEEDS, PACES, type Mode, type NeedId, type Pace } from '../data/needs';
 import { useStore } from '../state/store';
 import { CandlesIcon, LogoMark } from './icons';
@@ -122,7 +122,8 @@ export function Onboarding() {
           <div className="onb-step" key="s2">
             <h1 className="onb-title">What should be a walk away?</h1>
             <div className="chips chips-needs" role="group" aria-label="Needs">
-              {PICKS[mode].map((id) => {
+              {/* A requirement that can't be checked would empty the map, so it's offered only where mapped. */}
+              {PICKS[mode].filter((id) => id !== 'eruv' || townHasEruv(town || storedTown)).map((id) => {
                 const d = NEEDS[id];
                 const on = picks.includes(id);
                 return (
@@ -133,7 +134,7 @@ export function Onboarding() {
                     aria-pressed={on}
                     onClick={() => setPicks((p) => (on ? p.filter((x) => x !== id) : [...p, id]))}
                   >
-                    <d.Icon size={16} /> {d.label}{id === 'eruv' ? ' (coverage unknown)' : ''}
+                    <d.Icon size={16} /> {d.label}
                   </button>
                 );
               })}

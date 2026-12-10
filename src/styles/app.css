@@ -161,7 +161,7 @@
 /* ---------- Summary ---------- */
 .summary { flex: none; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 16px; border-top: 1px solid var(--line); background: var(--paper); }
 .summary.counts { border: 0; padding: 0; background: transparent; }
-.summary.tip-only { border: 0; padding: 0 16px 20px; }
+.summary.tip-only { border: 0; padding: 0 16px 12px; }
 .sum-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .sum-item { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; white-space: nowrap; }
 .sum-item b { font-weight: 750; font-variant-numeric: tabular-nums; }
@@ -389,3 +389,16 @@
 }
 .stays-more { align-self: center; }
 .picker > * { flex-shrink: 0; }
+
+/* "Show me": jump to where the most homes fit. */
+.show-me {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 5px; flex: none;
+  height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid #f0ddb5;
+  background: var(--gold-tint); color: #74490b; font-size: 12.5px; font-weight: 650; white-space: nowrap;
+  transition: background 0.12s;
+}
+.show-me:hover { background: var(--gold-soft); }
+.summary.counts .sum-row { flex-wrap: nowrap; gap: 10px; min-width: 0; }
+.summary.counts .sum-item { min-width: 0; }
+.summary.counts .sum-item.muted { overflow: hidden; text-overflow: ellipsis; }
+.summary.counts .show-me { padding: 0 9px; }

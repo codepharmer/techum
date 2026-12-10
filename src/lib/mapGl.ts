@@ -62,6 +62,40 @@ void main() {
   v_color = u_colors[k];
 }`;
 
+// Zoomed out, buildings shrink below a pixel; matching homes are drawn as dots of fixed screen size
+// so the areas that fit stay visible over a whole borough.
+const POINT_VS = `#version 300 es
+precision highp float;
+precision highp int;
+layout(location = 0) in vec2 a_pos;
+uniform vec2 u_center;
+uniform vec2 u_scale;
+uniform highp usampler2D u_status;
+uniform vec4 u_color;
+uniform uint u_only;
+uniform float u_size;
+out vec4 v_color;
+void main() {
+  int id = gl_VertexID;
+  uint s = texelFetch(u_status, ivec2(id & 2047, id >> 11), 0).r;
+  v_color = u_color;
+  bool show = s == u_only;
+  gl_PointSize = show ? u_size : 0.0;
+  gl_Position = show ? vec4((a_pos - u_center) * u_scale, 0.0, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+}`;
+
+const POINT_FS = `#version 300 es
+precision mediump float;
+in vec4 v_color;
+out vec4 o;
+void main() {
+  vec2 d = gl_PointCoord - 0.5;
+  if (dot(d, d) > 0.25) discard;
+  o = v_color;
+}`;
+/** Below this zoom (pixels per metre) matching homes also get dots. */
+const POINT_ZOOM = 0.35;
+
 const FS = `#version 300 es
 precision mediump float;
 in vec4 v_color;
@@ -74,6 +108,8 @@ export class MapGl {
   private gl: WebGL2RenderingContext;
   private homeProgram!: WebGLProgram;
   private roadProgram!: WebGLProgram;
+  private pointProgram!: WebGLProgram;
+  private pointVao!: WebGLVertexArrayObject;
   private homeVao!: WebGLVertexArrayObject;
   private edgeVao!: WebGLVertexArrayObject;
   private roadVao!: WebGLVertexArrayObject;
@@ -116,7 +152,7 @@ export class MapGl {
   }
 
   private u(program: WebGLProgram, name: string) {
-    const key = (program === this.homeProgram ? 'h:' : 'r:') + name;
+    const key = (program === this.homeProgram ? 'h:' : program === this.pointProgram ? 'p:' : 'r:') + name;
     if (!this.uniforms.has(key)) this.uniforms.set(key, this.gl.getUniformLocation(program, name));
     return this.uniforms.get(key)!;
   }
@@ -134,6 +170,7 @@ export class MapGl {
     const { gl, geo } = this;
     this.homeProgram = this.compile(HOME_VS, FS);
     this.roadProgram = this.compile(ROAD_VS, FS);
+    this.pointProgram = this.compile(POINT_VS, POINT_FS);
 
     const positions = this.buffer(gl.ARRAY_BUFFER, geo.positions);
     const owners = this.buffer(gl.ARRAY_BUFFER, geo.vertexHome);
@@ -157,6 +194,12 @@ export class MapGl {
       this.buffer(gl.ELEMENT_ARRAY_BUFFER, geo.edges);
       this.edgeSetup = null;
     };
+
+    this.pointVao = gl.createVertexArray()!;
+    gl.bindVertexArray(this.pointVao);
+    this.buffer(gl.ARRAY_BUFFER, geo.centre);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
     this.roadVao = gl.createVertexArray()!;
     gl.bindVertexArray(this.roadVao);
@@ -266,6 +309,21 @@ export class MapGl {
       gl.bindVertexArray(this.edgeVao);
       ranges(t.edge, 0, (first, count) => gl.drawElements(gl.LINES, count, gl.UNSIGNED_INT, first * 4));
     }
+    if (view.z < POINT_ZOOM) {
+      gl.useProgram(this.pointProgram);
+      gl.uniform2f(this.u(this.pointProgram, 'u_center'), view.cx, view.cy);
+      gl.uniform2f(this.u(this.pointProgram, 'u_scale'), scale[0], scale[1]);
+      gl.uniform1i(this.u(this.pointProgram, 'u_status'), 0);
+      gl.bindVertexArray(this.pointVao);
+      // Near misses first, fits on top.
+      for (const [status, size] of [[1, 2.5], [2, 3.5]] as const) {
+        const rgba = hex(HOME_FILL[mode][status]);
+        gl.uniform4f(this.u(this.pointProgram, 'u_color'), rgba[0] * alpha, rgba[1] * alpha, rgba[2] * alpha, alpha);
+        gl.uniform1ui(this.u(this.pointProgram, 'u_only'), status);
+        gl.uniform1f(this.u(this.pointProgram, 'u_size'), size * dpr);
+        gl.drawArrays(gl.POINTS, 0, geo.homeCount);
+      }
+    }
     gl.bindVertexArray(null);
   }
 
@@ -276,7 +334,8 @@ export class MapGl {
     this.canvas.removeEventListener('webglcontextrestored', this.onRestored);
     if (this.lost) return;
     this.buffers.forEach((b) => gl.deleteBuffer(b));
-    [this.homeVao, this.edgeVao, this.roadVao].forEach((v) => v && gl.deleteVertexArray(v));
+    [this.homeVao, this.edgeVao, this.roadVao, this.pointVao].forEach((v) => v && gl.deleteVertexArray(v));
+    gl.deleteProgram(this.pointProgram);
     gl.deleteTexture(this.statusTex);
     gl.deleteProgram(this.homeProgram);
     gl.deleteProgram(this.roadProgram);

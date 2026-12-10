@@ -151,6 +151,10 @@ export function homePath(i: number) {
   return d;
 }
 
+/** True when this town has a sourced eruv boundary. No town has one yet. */
+export const eruvMapped = () => ERUV.length > 0;
+export const townHasEruv = (name: string) => TOWN_LIST.find((t) => t.name === name)?.eruv?.status === 'sourced';
+
 export function insideEruv(x: number, y: number): boolean | null {
   if (!ERUV.length) return null;
   let inside = false;

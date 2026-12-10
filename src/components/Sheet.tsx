@@ -89,9 +89,10 @@ export function Sheet() {
           <DetailCard />
         ) : (
           <>
+            {/* The best fix sits first, where it's seen as soon as the list opens. */}
+            <Summary variant="tip" />
             <div className="sheet-mode"><ModeSwitch size="sm" /></div>
             <PanelBody />
-            <Summary variant="tip" />
           </>
         )}
       </div>

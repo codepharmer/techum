@@ -49,7 +49,12 @@ def test_homes_ids_and_addresses():
     assert data[48:48 + text_bytes].decode().split("\n") == ["1 Main St", ""]
 
 
-def test_labels_sit_on_the_longest_stretch():
-    [name, x, y, angle, length] = label_anchors(city()["roads"])[1]
-    assert name == "Main St" and length == 150
-    assert (x, y, angle) == (75.0, 0.0, 0.0)
+def test_labels_sit_on_the_longest_stretch_and_skip_rail():
+    roads = city()["roads"] + [{"name": "IND Line", "kind": "subway", "walkable": False, "points": [[0, 9], [900, 9]]}]
+    assert label_anchors(roads) == [["Main St", 75.0, 0.0, 0.0, 150]]
+
+
+def test_subways_are_not_drawn():
+    town = city()
+    town["roads"].append({"name": "IND Line", "kind": "subway", "walkable": False, "points": [[0, 9], [900, 9]]})
+    assert struct.unpack_from("<8I", pack_map(town))[4] == 2

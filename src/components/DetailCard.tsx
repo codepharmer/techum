@@ -20,7 +20,8 @@ function useMissSummary(door: Door, inEruv: boolean | null) {
   const a = useAnalysis();
   const missed: NeedId[] = [];
   for (const n of a.needs) {
-    if (NEEDS[n.id].area) { if (!inEruv) missed.push(n.id); continue; }
+    // Unknown coverage (no eruv map) is not a miss.
+    if (NEEDS[n.id].area) { if (inEruv === false) missed.push(n.id); continue; }
     const { meters } = nearestFrom(door, a.counted.get(n.id) ?? []);
     if (!(meters <= n.min * a.speed)) missed.push(n.id);
   }
@@ -94,10 +95,10 @@ function WalkList({ door, inEruv }: { door: Door; inEruv: boolean | null }) {
         const def = NEEDS[n.id];
         if (def.area) {
           return (
-            <li key={n.id} className={`walk ${inEruv ? '' : 'walk-bad'}`}>
+            <li key={n.id} className={`walk ${inEruv === false ? 'walk-bad' : ''}`}>
               <span className="walk-ic"><def.Icon size={17} /></span>
-              <span className="walk-main"><span className="walk-label">{inEruv === null ? 'Eruv coverage unknown' : inEruv ? 'Inside the eruv' : 'Outside the eruv'}</span></span>
-              <span className="walk-val">{inEruv ? <CheckIcon size={16} strokeWidth={2.6} /> : <X size={16} strokeWidth={2.6} />}</span>
+              <span className="walk-main"><span className="walk-label">{inEruv === null ? 'No eruv map yet' : inEruv ? 'Inside the eruv' : 'Outside the eruv'}</span></span>
+              <span className="walk-val">{inEruv === null ? '' : inEruv ? <CheckIcon size={16} strokeWidth={2.6} /> : <X size={16} strokeWidth={2.6} />}</span>
             </li>
           );
         }

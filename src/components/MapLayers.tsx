@@ -12,11 +12,15 @@ export type Window = { x0: number; y0: number; x1: number; y1: number };
  * the text size follows the exact zoom through the parent's `--iz` (inverse zoom) variable.
  */
 export const Labels = memo(function Labels({ zoomStep, win }: { zoomStep: number; win: Window }) {
-  if (zoomStep < 0.3) return null;
   const shown = [];
+  // Zoomed out only the longest streets qualify, which is what you need to get your bearings.
+  const placed: [number, number][] = [];
   for (const [name, x, y, angle, length] of LABELS) {
     if (x < win.x0 || x > win.x1 || y < win.y0 || y > win.y1) continue;
     if (length * zoomStep < 140) continue;
+    const sx = x * zoomStep, sy = y * zoomStep;
+    if (placed.some(([px, py]) => Math.abs(px - sx) < 110 && Math.abs(py - sy) < 26)) continue;
+    placed.push([sx, sy]);
     shown.push(
       <text key={name} className="street-label" transform={`translate(${x} ${y}) rotate(${angle})`}
         textAnchor="middle" dy="0.35em">{name}</text>,
