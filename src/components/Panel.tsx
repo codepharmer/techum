@@ -227,7 +227,7 @@ export function Summary({ variant = 'full' }: { variant?: 'full' | 'counts' | 't
   const flyTo = useStore((s) => s.flyTo);
   const mobile = useMobile();
   const cls = `summary ${variant === 'counts' ? 'counts' : variant === 'tip' ? 'tip-only' : ''}`;
-  const ready = a.needs.length > 0 && !(a.pending && a.misses[0] === 255);
+  const ready = a.needs.length > 0 && !a.pending && !a.error;
 
   // "Show me" visits the best areas in turn, so nobody has to scan a whole borough for the gold.
   const [next, setNext] = useState(0);
@@ -266,10 +266,12 @@ export function Summary({ variant = 'full' }: { variant?: 'full' | 'counts' | 't
   let counts;
   if (a.needs.length === 0) {
     counts = <span className="sum-item muted">Nothing picked yet</span>;
+  } else if (!ready) {
+    counts = <span className="sum-item muted">{a.error ? 'Walks unavailable' : 'Checking your list…'}</span>;
   } else if (mode === 'stay') {
     const fit = a.stays.filter((x) => x.misses === 0).length;
     counts = <span className="sum-item"><Swatch kind="fit" /><b>{fit}</b> of {a.stays.length} places to stay fit</span>;
-  } else if (ready && a.fit === 0) {
+  } else if (a.fit === 0) {
     counts = (
       <>
         <span className="sum-item">No home fits all</span>

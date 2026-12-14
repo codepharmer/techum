@@ -17,8 +17,9 @@ python -m uvicorn backend.app:app --port 8000
 npm run dev
 ```
 
-The browser opens on port 5291. Vite proxies `/api` and `/data` to port 8000.
-`TECHUM_DATA_DIR` overrides the compiled dataset directory. `TECHUM_DB` overrides
+Open the URL Vite prints on port 5291. Vite proxies `/api` and `/data` to port 8000.
+`TECHUM_DATA_DIR` changes where the API reads compiled datasets. The importer
+and deploy script always use `data/compiled`. `TECHUM_DB` overrides
 the development SQLite file. No paid map key is needed. Importing areas reads
 public cloud data and needs network access, disk space and time.
 
@@ -44,8 +45,15 @@ in us-east-1), and `--hosted-zone` (the Route 53 zone ID). The script provisions
 the DNS alias. These values are configuration, not credentials. The default
 CloudFront hostname also works without a domain.
 
+For a frontend change on an existing stack, run `npm run build` followed by
+`python -m scripts.deploy --stack techum --ui-only`. This keeps the current
+API, infrastructure, datasets and town manifest. Use it only when the UI
+supports the deployed API and data formats.
+
 `--publish-only` uploads already-built assets and datasets without changing
-infrastructure. Dataset files already in S3 with the same checksum are skipped.
+infrastructure. It replaces the live town list with the entire local manifest.
+Check that all intended towns are present before running it or a full deploy.
+Dataset files already in S3 with the same checksum are skipped.
 For a local production check, `npx vite preview` proxies to the API like `dev`. Map filenames include a content version. Hashed JS/CSS and map
 files are immutable; HTML and the manifest revalidate. Existing files are
 retained for active tabs. The manifest is published after its dependencies.

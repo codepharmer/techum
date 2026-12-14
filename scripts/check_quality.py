@@ -7,11 +7,20 @@ ROOT = Path(__file__).resolve().parents[1]
 CODE = {".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".css", ".scss", ".html", ".yaml", ".yml", ".sh", ".ps1"}
 
 
+def source_files():
+    if (ROOT / ".git").exists():
+        return subprocess.check_output(["git", "ls-files", "--cached", "--others", "--exclude-standard"],
+                                       cwd=ROOT, text=True).splitlines()
+    # An extracted source archive has no Git metadata. Skip generated directories
+    # at the root, keeping application modules such as src/data in scope.
+    ignored = {"node_modules", ".venv", "data", ".deploy", "dist", "test-results", "playwright-report"}
+    return (str(path.relative_to(ROOT)) for item in ROOT.iterdir() if item.name not in ignored
+            for path in (item.rglob("*") if item.is_dir() else [item]))
+
+
 def main():
-    paths = subprocess.check_output(["git", "ls-files", "--cached", "--others", "--exclude-standard"],
-                                    cwd=ROOT, text=True).splitlines()
     sizes = []
-    for name in paths:
+    for name in source_files():
         path = ROOT / name
         if path.suffix in CODE and path.is_file():
             sizes.append((len(path.read_text(encoding="utf-8").splitlines()), name))

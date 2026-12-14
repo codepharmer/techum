@@ -228,7 +228,7 @@ export function MapView({ mobile }: { mobile: boolean }) {
   useEffect(() => {
     const controller = new AbortController();
     setRoutes([]); setRouteError('');
-    if (!origin) return;
+    if (!origin || a.pending || a.error) return;
     const load = async () => {
       const wanted = a.needs.filter((n) => !NEEDS[n.id].area).map((n) => ({ need: n.id, ...nearestFrom(origin.door, a.counted.get(n.id) ?? []) }))
         .filter((w): w is { need: typeof w.need; place: Place; meters: number } => w.place !== null);
@@ -247,7 +247,7 @@ export function MapView({ mobile }: { mobile: boolean }) {
     };
     load().catch((e: Error) => { if (!controller.signal.aborted) setRouteError(e.message); });
     return () => controller.abort();
-  }, [origin, a.counted]);
+  }, [origin, a.counted, a.pending, a.error]);
   const routeTargets = useMemo(() => new Map(routeGeometry.map((r) => [r.place.id, r.need])), [routeGeometry]);
 
   // Pins and labels use a window two screens wide that only moves in half-screen steps, so a drag

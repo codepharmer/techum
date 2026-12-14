@@ -31,8 +31,9 @@ an offline Overture importer. Source files are kept under 1,000 lines by CI.
 6. Default lists use the precomputed walks. Edited lists call `/analysis`: one
    multi-source Dijkstra search per counted place set, returning nearest-place
    indices and distances for every origin. Large towns send one group per
-   request, in parallel. The map keeps showing the last result while a change
-   loads. `/routes` returns every walk line for a tapped home from one search.
+   request, in parallel. The map waits for every required distance before
+   coloring matches. When an edited list loads or a retry succeeds, the
+   selected building gets fresh walk lines from one `/routes` search.
 
 ## Persistence
 
@@ -68,10 +69,9 @@ inside properties, stroller accessibility or verified building entrances.
 The three walking paces adjust speed only. Overture can omit or misclassify
 places. Kosher and school defaults use conservative name hints and are editable.
 
-There is no sourced eruv boundary. An explicitly selected eruv requirement is
-unconfirmed and therefore cannot produce a match. Nothing treats unknown as
-inside. Dataset refresh is an operator-run import and publication, not an
-automatic monthly promise.
+There is no sourced eruv boundary. The app hides this filter where coverage is
+unknown and skips it if present in an older saved search. A match makes no
+claim about eruv coverage. Operators import and publish new datasets manually.
 
 ## Module guide
 

@@ -101,6 +101,8 @@ function Saved() {
           <Bookmark size={22} />
           <p>Tap a home on the map, then <b>Save</b>. Saved homes show up here side by side.</p>
         </div>
+      ) : a.error || a.pending ? (
+        <p className="empty-line">{a.error ? 'Walks unavailable' : 'Checking your list…'}</p>
       ) : (
         <div className="compare-scroll">
           <table className="compare">
@@ -117,9 +119,9 @@ function Saved() {
                         <X size={14} />
                       </IconButton>
                     </div>
-                    <span className={`pill ${r.misses === 0 ? 'pill-fit' : r.misses === 1 ? 'pill-near' : 'pill-none'}`}>
+                    {a.needs.length > 0 && <span className={`pill ${r.misses === 0 ? 'pill-fit' : r.misses === 1 ? 'pill-near' : 'pill-none'}`}>
                       {r.misses === 0 ? 'Fits' : `Misses ${r.misses}`}
-                    </span>
+                    </span>}
                   </th>
                 ))}
               </tr>

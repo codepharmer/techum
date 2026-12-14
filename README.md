@@ -1,34 +1,45 @@
 # Techum
 
-**Everything you need, a walk away.**
-
-Techum helps families explore buildings near shuls, schools, groceries and
-other community amenities. Choose which places count, set walking limits,
-compare saved locations, or find nearby places to stay.
+**Techum helps Jewish families find blocks where a synagogue (shul), school,
+kosher grocery and park are all within their own walking limits.**
 
 [Open Techum](https://techum.nosson.ai) ·
 [NossonAI Founder’s Toolbox](https://nosson.ai/founder-tools/techum)
 
-## What works
+## Why this problem
 
-- Real Overture buildings, addresses, places and pedestrian street connections.
-- Imported coverage for Brooklyn, Teaneck, Lakewood, Monsey and Passaic.
-- Server-calculated nearest places and road-following routes; instant sliders.
-- WebGL map from compact binary files: Brooklyn's 255,000 buildings pan, zoom
-  and recolour at full frame rate.
-- Address/place search, configurable walking paces, and editable place lists.
-- Private anonymous server saves, local offline fallback, saved comparisons,
-  expiring share links, and persisted place reports.
-- Responsive desktop/mobile UI with bundled fonts and no external map host.
+For families who walk on Shabbos, a ten-minute walk to shul can decide where
+to live or stay. A highway can put the nearest shul out of reach. I chose to
+start with the places a family actually uses and work backwards to the blocks
+that fit, so they can compare a whole neighborhood before touring homes.
 
-Buildings are **not property listings**. Residential use, entrances and routes
-can be incomplete. Walking paces do not guarantee stroller accessibility.
-Kosher defaults are name hints, not certification. No sourced eruv boundary
-is available: eruv coverage stays **unknown**, never assumed inside.
+## Try it in Teaneck
+
+Choose **Find a home**, then **Teaneck, NJ** and **Show me the map**.
+Select **Show me** to zoom to a cluster of matches. Search for
+**39 Van Buskirk Road** and choose the building to see four walks.
+Switch to **With kids** to see which walks now exceed the limits.
+Select the shul count to choose specific synagogues. Save two buildings
+and open **Saved** to compare them. On a phone, expand the bottom panel
+for filters.
+
+## Trade-offs and cuts
+
+- Overture building footprints, addresses, places and road segments power
+  five areas. Precomputing common walks keeps sliders fast even across
+  Brooklyn’s 255,388 buildings. Custom lists need a server request.
+  Adding towns or refreshing coverage requires another import.
+- Street routes estimate access from each building. Entrances, sidewalks
+  and stroller access remain unverified. Changing pace changes speed only.
+- I left out listings, prices and booking. Building use and availability
+  are unverified. Name matching suggests kosher stores and day schools.
+  Users can edit the list. Verify certification independently. Eruv coverage
+  stays unknown without a reliable boundary.
 
 ## Run locally
 
-Requires Node 22+, Python 3.11+, and internet access for the initial import.
+Use Node 22+, Python 3.11+ and a WebGL 2 browser. The initial import needs
+internet access. Generated datasets stay out of the repository.
 
 ```sh
 python -m venv .venv
@@ -36,13 +47,13 @@ python -m venv .venv
 # Or: source .venv/bin/activate (macOS/Linux)
 pip install -r requirements-dev.txt
 npm ci
-python -m scripts.import_overture --town teaneck-nj  # imports and packs
+python -m scripts.import_overture --town teaneck-nj --release 2026-11-18.0
 python -m uvicorn backend.app:app --port 8000
 ```
 
 In another terminal, run `npm run dev` and open `http://localhost:5291`.
-Use `--town all` to import all configured areas. The picker shows only published
-datasets. Data is cached locally; refreshes are explicit, not automatic.
+Omit `--release` for the latest data. Use `--town all` for the full browser
+suite, which also visits Brooklyn, Monsey and Lakewood.
 
 ## Check and deploy
 
@@ -50,25 +61,13 @@ datasets. Data is cached locally; refreshes are explicit, not automatic.
 python -m scripts.check_quality
 python -m pytest tests -q
 npm run build
-npx playwright test  # both local servers running; Chrome installed
-python -m scripts.deploy --stack techum  # authenticated AWS credentials
+npx playwright test tests/browser/walks.spec.ts  # Chrome and both servers
 ```
 
-Production uses CloudFront/S3, API Gateway/Lambda and DynamoDB. Development uses
-SQLite. The standalone deployment is embedded in NossonAI’s toolbox. CI checks
-the build, backend tests, this README’s 500-word limit, and a 1,000-line maximum
-for every frontend/backend code file, script and test.
-
-## Find your way around
-
-- `src/components`: map, onboarding, search, details and comparison UI.
-- `src/lib`, `src/state`: API calls, analysis, sharing and persistence.
-- `backend`: validated API, shortest-path routing and storage adapters.
-- `scripts`, `config`: reproducible imports, quality checks and deployment.
-- `infra`: isolated AWS stack; no credentials are committed.
-- [Architecture and limitations](docs/architecture.md)
-- [API contract](docs/api.md), including anonymous-session privacy and expiration.
-- [Setup, deployment, refresh and recovery](docs/deployment.md)
+Production uses CloudFront/S3, API Gateway/Lambda and DynamoDB. Development
+uses SQLite. See the [Overture importer](scripts/import_overture.py),
+[architecture](docs/architecture.md), [API and privacy](docs/api.md) and
+[deployment guide](docs/deployment.md).
 
 Code is [MIT licensed](LICENSE). Imported map data retains its
 [separate source licenses and attribution](DATA_LICENSES.md).

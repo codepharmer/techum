@@ -63,7 +63,7 @@ def published(s3, bucket, key, body):
         return False
 
 
-def publish(s3, bucket):
+def publish_data(s3, bucket):
     compiled = ROOT / "data" / "compiled"
     manifest = json.loads((compiled / "towns.json").read_text(encoding="utf-8"))
     # Upload only the current manifest's datasets, not unused intermediate imports.
@@ -92,10 +92,15 @@ def publish(s3, bucket):
     # needs them, so no visitor ever gets the new page with the old manifest.
     s3.put_object(Bucket=bucket, Key="data/towns.json", Body=(compiled / "towns.json").read_bytes(),
                   ContentType="application/json", CacheControl="no-cache,max-age=0,must-revalidate")
+
+
+def publish_ui(s3, bucket):
     for path in sorted((ROOT / "dist").rglob("*"), key=lambda p: p.suffix == ".html"):
         if not path.is_file():
             continue
         key = path.relative_to(ROOT / "dist").as_posix()
+        if key.startswith(("data/", "api/")):
+            continue
         content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
         if path.suffix == ".js":
             content_type = "application/javascript"
@@ -110,14 +115,19 @@ def main():
     parser.add_argument("--domain", default="")
     parser.add_argument("--certificate", default="")
     parser.add_argument("--hosted-zone", default="")
-    parser.add_argument("--publish-only", action="store_true", help="Upload built UI/data without updating infrastructure")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--publish-only", action="store_true", help="Upload built UI/data without updating infrastructure")
+    mode.add_argument("--ui-only", action="store_true", help="Publish the built UI using the existing API and town data")
     args = parser.parse_args()
-    if args.domain and not (args.certificate and args.hosted_zone) and not args.publish_only:
+    assets_only = args.publish_only or args.ui_only
+    if not (ROOT / "dist/index.html").is_file():
+        parser.error("Run npm run build before deployment")
+    if args.domain and not (args.certificate and args.hosted_zone) and not assets_only:
         parser.error("A custom domain requires --certificate and --hosted-zone")
     session = boto3.Session(region_name=args.region)
     account = session.client("sts").get_caller_identity()["Account"]
     s3, cf = session.client("s3"), session.client("cloudformation")
-    if args.publish_only:
+    if assets_only:
         outputs = wait_for_stack(cf, args.stack)
     else:
         archive = package_backend()
@@ -151,12 +161,17 @@ def main():
                 if "No updates" not in str(e):
                     raise
         outputs = wait_for_stack(cf, args.stack)
-    publish(s3, outputs["Bucket"])
+    paths = ["/", "/index.html"]
+    if not args.ui_only:
+        publish_data(s3, outputs["Bucket"])
+        paths.append("/data/towns.json")
+    publish_ui(s3, outputs["Bucket"])
     cloudfront = session.client("cloudfront")
     invalidation = cloudfront.create_invalidation(DistributionId=outputs["DistributionId"],
-        InvalidationBatch={"Paths": {"Quantity": 2, "Items": ["/index.html", "/data/towns.json"]}, "CallerReference": str(time.time())})
+        InvalidationBatch={"Paths": {"Quantity": len(paths), "Items": paths}, "CallerReference": str(time.time())})
     print("Assets published; waiting for cache invalidation", flush=True)
     cloudfront.get_waiter("invalidation_completed").wait(DistributionId=outputs["DistributionId"], Id=invalidation["Invalidation"]["Id"])
+    (ROOT / ".deploy").mkdir(exist_ok=True)
     (ROOT / ".deploy/outputs.json").write_text(json.dumps(outputs, indent=2))
     print(json.dumps(outputs, indent=2), flush=True)
 
