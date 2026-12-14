@@ -25,7 +25,7 @@ function useMissSummary(door: Door, inEruv: boolean | null) {
     const { meters } = nearestFrom(door, a.counted.get(n.id) ?? []);
     if (!(meters <= n.min * a.speed)) missed.push(n.id);
   }
-  return { missed, any: a.needs.length > 0 };
+  return { missed, any: a.needs.length > 0 && !a.pending && !a.error };
 }
 
 function StatusPill({ missed, any }: { missed: NeedId[]; any: boolean }) {
@@ -89,6 +89,7 @@ function WalkList({ door, inEruv }: { door: Door; inEruv: boolean | null }) {
   const routeNeed = useStore((s) => s.routeNeed);
   const set = useStore((s) => s.set);
   if (a.needs.length === 0) return <p className="empty-line">Add what you need nearby to see walk times.</p>;
+  if (a.error || a.pending) return <p className="empty-line">{a.error ? 'Walks unavailable' : 'Checking your list…'}</p>;
   return (
     <ul className="walks">
       {a.needs.map((n) => {
@@ -117,9 +118,9 @@ function WalkList({ door, inEruv }: { door: Door; inEruv: boolean | null }) {
             <span className="walk-ic"><def.Icon size={17} /></span>
             <span className="walk-main">
               <span className="walk-label">{def.label}</span>
-              <span className="walk-place">{place ? place.name : 'None on your list'}</span>
+              <span className="walk-place">{place ? place.name : a.counted.get(n.id)?.length ? 'No connected walk' : 'None on your list'}</span>
             </span>
-            <span className="walk-val" title={ok ? `Your limit is ${n.min} min` : `${over} min over your ${n.min}`}>
+            <span className="walk-val" title={ok || !Number.isFinite(m) ? `Your limit is ${n.min} min` : `${over} min over your ${n.min}`}>
               {Number.isFinite(m) ? `${m} min` : 'None'}
             </span>
           </li>

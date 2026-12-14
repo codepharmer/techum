@@ -70,7 +70,7 @@ export function Onboarding() {
                 <span className="mode-ic"><House size={22} /></span>
                 <span className="mode-text">
                   <span className="mode-name">Find a home</span>
-                  <span className="mode-sub">Blocks near shul, school and stores</span>
+                  <span className="mode-sub">Find blocks within a walk of your synagogue, school and stores</span>
                 </span>
                 <ArrowRight size={18} className="mode-go" />
               </button>
@@ -78,7 +78,7 @@ export function Onboarding() {
                 <span className="mode-ic"><CandlesIcon size={22} /></span>
                 <span className="mode-text">
                   <span className="mode-name">Shabbos stay</span>
-                  <span className="mode-sub">Hotels within a walk of your shul</span>
+                  <span className="mode-sub">Compare walks from hotels to your shul and kosher food</span>
                 </span>
                 <ArrowRight size={18} className="mode-go" />
               </button>
@@ -110,7 +110,14 @@ export function Onboarding() {
                 aria-label="Town or neighborhood"
               />
             </label>
-            <p className="coverage-note">Available areas use imported map data. Coverage includes nearby streets.</p><div className="chips">
+            <p className="muted" role="status">
+              {towns.length ? 'Choose an area mapped with Overture Maps. Nearby streets are included.'
+                : 'We haven’t mapped that area yet.'}
+            </p>
+            <div className="chips">
+              {!towns.length && (
+                <button type="button" className="chip" onClick={() => setTown('')}>Show all areas</button>
+              )}
               {towns.map((t) => (
                 <button type="button" key={t} className="chip" onClick={() => chooseTown(t)}>{t}</button>
               ))}

@@ -1,8 +1,8 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { HOME_COUNT, PLACES, GEO, ERUV, insideEruv, type Place } from '../data/city';
 import { NEEDS, SPEED, MAX_MINUTES, type NeedId, type NeedSetting, type Pace } from '../data/needs';
 import { useStore } from '../state/store';
-import { countedPlaces, loadWalks, nearestFrom, walksFor, type NearestResult } from './walk';
+import { countedPlaces, loadWalks, nearestFrom, walksFor } from './walk';
 import { ApiError } from './api';
 
 export type Stay = { place: Place; misses: number; shulMin: number; total: number };
@@ -15,7 +15,7 @@ export type Analysis = {
   needs: NeedSetting[];
   /** Places that count, per walk need. */
   counted: Map<NeedId, Place[]>;
-  /** Number of needs each home misses. 255 when no needs are set. */
+  /** Number of needs each home misses. 255 when a comparison is unavailable. */
   misses: Uint8Array;
   /** Index into needs of a home's first miss, or -1. */
   firstMiss: Int8Array;
@@ -27,7 +27,7 @@ export type Analysis = {
   /** Centres of the areas with the most matching homes (fits, or near misses when nothing fits). */
   hotspots: { x: number; y: number; count: number }[];
   stays: Stay[];
-  /** Walks are still loading for at least one need; results shown may be from before the change. */
+  /** At least one selected walk is still loading. */
   pending: boolean;
   error: string;
   retry: () => void;
@@ -81,23 +81,19 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
   }, [needKey, counted]); // Only which needs are listed matters here, not their minutes.
 
   const [loaded, setLoaded] = useState(0);
-  const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [needsReload, setNeedsReload] = useState(false);
-  // The last good result per need keeps the map coloured while a changed list loads.
-  const stale = useRef(new Map<NeedId, NearestResult>());
 
   useEffect(() => {
     const groups = [...countedMap];
-    if (groups.every(([, places]) => !places.length || walksFor(places))) { setPending(false); return; }
+    setError('');
+    setNeedsReload(false);
+    if (groups.every(([, places]) => !places.length || walksFor(places))) return;
     const controller = new AbortController();
-    setPending(true); setError('');
     loadWalks(groups, controller.signal, () => { if (!controller.signal.aborted) setLoaded((n) => n + 1); })
-      .then(() => { if (!controller.signal.aborted) setPending(false); })
       .catch((e: Error) => {
         if (controller.signal.aborted) return;
-        setPending(false);
         setError(e.message);
         setNeedsReload(e instanceof ApiError && e.status === 409);
       });
@@ -120,13 +116,12 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
       if (NEEDS[n.id].area) { kinds[k] = ERUV.length ? 2 : 3; return; }
       const places = countedMap.get(n.id) ?? [];
       if (!places.length) { kinds[k] = 1; return; }
-      const fresh = walksFor(places);
-      if (fresh) stale.current.set(n.id, fresh);
-      const result = fresh ?? stale.current.get(n.id);
+      const result = walksFor(places);
       if (result) arrays[k] = result.meters; else { kinds[k] = 3; waiting = true; }
     });
     const eruv = ERUV.length && needs.some((n) => NEEDS[n.id].area) ? homesInEruv() : null;
-    const known = needs.length > 0 && Array.prototype.some.call(kinds, (kind: number) => kind !== 3);
+    // A partial result could mark a building as a match even when it fails the missing walk.
+    const known = !waiting && kinds.some((kind) => kind !== 3);
     // For homes that miss only one walk: how many minutes that walk needs (histogram per need).
     const SPAN = MAX_MINUTES + 1;
     const needed = new Uint32Array(needs.length * SPAN);
@@ -213,7 +208,7 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
     }
 
     let stays = NO_STAYS;
-    if (mode === 'stay') {
+    if (mode === 'stay' && !waiting) {
       stays = [];
       for (const p of PLACES) {
         if (p.cat !== 'hotel') continue;
@@ -233,10 +228,10 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
 
     return {
       speed, needs, counted: countedMap, misses, firstMiss, status, fit, near, suggestion, hotspots, stays,
-      pending: pending || waiting, error,
+      pending: waiting && !error, error,
       retry: () => (needsReload ? location.reload() : setAttempt((n) => n + 1)),
     };
-  }, [needs, countedMap, speed, pace, mode, loaded, pending, error, needsReload]);
+  }, [needs, countedMap, speed, pace, mode, loaded, error, needsReload]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
